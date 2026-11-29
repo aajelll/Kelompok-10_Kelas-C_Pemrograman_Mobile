@@ -174,6 +174,10 @@ class QuizProvider extends ChangeNotifier {
       score: score,
       totalQuestions: _questions.length,
       completedAt: _now(),
+      answers: [
+        for (var i = 0; i < _questions.length; i++)
+          _questions[i].toDetail(_answers[i] ?? -1),
+      ],
     );
     _phase = QuizPhase.finished;
     _saveStatus = SaveStatus.idle;
