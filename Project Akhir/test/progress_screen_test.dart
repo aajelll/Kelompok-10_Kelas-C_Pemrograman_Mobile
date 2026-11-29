@@ -5,30 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:voca/core/theme/app_theme.dart';
 import 'package:voca/features/auth/providers/auth_provider.dart';
+import 'package:voca/features/auth/widgets/logout_button.dart';
 import 'package:voca/features/notification/providers/reminder_provider.dart';
-import 'package:voca/features/notification/services/reminder_scheduler.dart';
-import 'package:voca/features/notification/services/reminder_store.dart';
 import 'package:voca/features/progress/providers/progress_provider.dart';
 import 'package:voca/features/progress/screens/progress_screen.dart';
+import 'package:voca/features/progress/screens/quiz_history_screen.dart';
 import 'package:voca/features/quiz/services/quiz_result_repository.dart';
 import 'package:voca/features/vocabulary/providers/favorites_provider.dart';
+import 'package:voca/features/vocabulary/screens/favorites_screen.dart';
 import 'package:voca/features/vocabulary/services/favorites_store.dart';
 import 'package:voca/shared/models/quiz_result.dart';
 import 'package:voca/shared/models/vocabulary_entry.dart';
-import 'package:intl/date_symbol_data_local.dart';
 
-/// AuthProvider palsu: ProfileCard hanya membaca nama dan email.
-class _FakeAuth extends ChangeNotifier implements AuthProvider {
-  @override
-  String get displayName => 'Budi';
-
-  @override
-  String get email => 'budi@contoh.com';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
-}
+import 'helpers/fake_auth.dart';
+import 'helpers/notification_fakes.dart';
 
 class _FakeFavoritesStore implements FavoritesStore {
   final controller = StreamController<List<VocabularyEntry>>.broadcast();
@@ -53,30 +43,6 @@ class _FakeQuizRepo implements QuizResultRepository {
   Future<void> save(QuizResult result) async {}
 }
 
-/// Penjadwal pengingat palsu: tidak menyentuh plugin notifikasi.
-class _FakeReminderScheduler implements ReminderScheduler {
-  @override
-  Future<void> initialize() async {}
-
-  @override
-  Future<bool> requestPermission() async => true;
-
-  @override
-  Future<void> schedule(int hour, int minute) async {}
-
-  @override
-  Future<void> cancel() async {}
-}
-
-/// Penyimpanan pengingat palsu: tidak menyentuh Firestore.
-class _FakeReminderStore implements ReminderStore {
-  @override
-  Future<ReminderSettings> load(String uid) async => const ReminderSettings();
-
-  @override
-  Future<void> save(String uid, ReminderSettings settings) async {}
-}
-
 VocabularyEntry _entry(String word) => VocabularyEntry(
       word: word,
       meanings: [
@@ -84,107 +50,122 @@ VocabularyEntry _entry(String word) => VocabularyEntry(
       ],
     );
 
-QuizResult _result(int score, DateTime at) =>
-    QuizResult(score: score, totalQuestions: 5, completedAt: at);
+QuizResult _result(int score, int day) => QuizResult(
+      score: score,
+      totalQuestions: 5,
+      completedAt: DateTime(2026, 1, day, 9),
+    );
 
-Future<void> _pump(
-  WidgetTester tester, {
-  required _FakeFavoritesStore favorites,
-  required QuizResultRepository Function(String uid) quizFactory,
-}) async {
-  // Layar besar agar seluruh isi daftar terbangun tanpa menggulir.
+Future<(_FakeFavoritesStore, _FakeQuizRepo)> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1000, 3000);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final favoritesProvider = FavoritesProvider(storeFactory: (_) => favorites)
+  final favoritesStore = _FakeFavoritesStore();
+  final quizRepo = _FakeQuizRepo();
+  final favorites = FavoritesProvider(storeFactory: (_) => favoritesStore)
     ..updateUser('u1');
-  final progressProvider = ProgressProvider(repositoryFactory: quizFactory)
+  final progress = ProgressProvider(repositoryFactory: (_) => quizRepo)
     ..updateUser('u1');
-  final reminderProvider =
-      ReminderProvider(_FakeReminderScheduler(), _FakeReminderStore());
-  addTearDown(favoritesProvider.dispose);
-  addTearDown(progressProvider.dispose);
-  addTearDown(reminderProvider.dispose);
+  final reminder = ReminderProvider(
+    FakeReminderScheduler(),
+    InMemoryReminderStore(),
+  );
+  addTearDown(favorites.dispose);
+  addTearDown(progress.dispose);
+  addTearDown(reminder.dispose);
 
   await tester.pumpWidget(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuth()),
-        ChangeNotifierProvider.value(value: favoritesProvider),
-        ChangeNotifierProvider.value(value: progressProvider),
-        ChangeNotifierProvider.value(value: reminderProvider),
+        ChangeNotifierProvider<AuthProvider>.value(value: FakeAuthProvider()),
+        ChangeNotifierProvider.value(value: favorites),
+        ChangeNotifierProvider.value(value: progress),
+        ChangeNotifierProvider.value(value: reminder),
       ],
       child: MaterialApp(theme: AppTheme.light, home: const ProgressScreen()),
     ),
   );
+  return (favoritesStore, quizRepo);
 }
 
 void main() {
-  setUpAll(() => initializeDateFormatting('id_ID'));
-  testWidgets('belum ada data: angka nol dan pesan riwayat kosong',
-      (tester) async {
-    final favorites = _FakeFavoritesStore();
-    final quiz = _FakeQuizRepo();
-    await _pump(tester, favorites: favorites, quizFactory: (_) => quiz);
+  testWidgets('profil: nama, email, dan huruf awal avatar', (tester) async {
+    await _pump(tester);
 
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('budi@contoh.com'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
+  });
+
+  testWidgets('sebelum data termuat: level tersembunyi, angka tanda minus',
+      (tester) async {
+    await _pump(tester);
+
+    expect(find.text('Beginner'), findsNothing);
+    expect(find.text('-'), findsNWidgets(2));
+  });
+
+  testWidgets('menampilkan level, jumlah favorit, dan kuis selesai',
+      (tester) async {
+    final (favorites, quiz) = await _pump(tester);
+
+    favorites.controller.add([_entry('a'), _entry('b'), _entry('c')]);
+    quiz.controller.add([_result(2, 1), _result(4, 2)]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Beginner'), findsOneWidget); // 6 jawaban benar
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Kata Favorit'), findsOneWidget);
+    expect(find.text('Kuis Selesai'), findsOneWidget);
+  });
+
+  testWidgets('level naik ke Elementary setelah 20 jawaban benar',
+      (tester) async {
+    final (favorites, quiz) = await _pump(tester);
+
+    favorites.controller.add([]);
+    quiz.controller.add([for (var i = 1; i <= 4; i++) _result(5, i)]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Elementary'), findsOneWidget);
+  });
+
+  testWidgets('kartu Kata Favorit membuka halaman Kata Favorit',
+      (tester) async {
+    final (favorites, quiz) = await _pump(tester);
+    favorites.controller.add([_entry('book')]);
+    quiz.controller.add([]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kata Favorit'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FavoritesScreen), findsOneWidget);
+    expect(find.text('Book'), findsOneWidget);
+  });
+
+  testWidgets('kartu Kuis Selesai membuka halaman Kuis Selesai',
+      (tester) async {
+    final (favorites, quiz) = await _pump(tester);
     favorites.controller.add([]);
     quiz.controller.add([]);
     await tester.pumpAndSettle();
 
-    expect(find.text('Budi'), findsOneWidget);
-    expect(find.text('budi@contoh.com'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2)); // favorit dan kuis selesai
-    expect(find.text('-'), findsOneWidget); // skor terakhir
-    expect(find.text('Belum ada kuis yang diselesaikan'), findsOneWidget);
-  });
-
-  testWidgets('menampilkan jumlah favorit, kuis selesai, skor terakhir, riwayat',
-      (tester) async {
-    final favorites = _FakeFavoritesStore();
-    final quiz = _FakeQuizRepo();
-    await _pump(tester, favorites: favorites, quizFactory: (_) => quiz);
-
-    favorites.controller.add([_entry('a'), _entry('b'), _entry('c')]);
-    quiz.controller.add([
-      _result(2, DateTime(2026, 1, 1, 9)),
-      _result(4, DateTime(2026, 1, 2, 9)),
-    ]);
+    await tester.tap(find.text('Kuis Selesai'));
     await tester.pumpAndSettle();
 
-    expect(find.text('3'), findsOneWidget); // kata favorit
-    expect(find.text('2'), findsOneWidget); // kuis selesai
-    expect(find.text('4/5'), findsOneWidget); // skor terakhir
-    expect(find.text('4 / 5'), findsOneWidget); // riwayat terbaru
-    expect(find.text('2 / 5'), findsOneWidget);
-    expect(find.text('80%'), findsOneWidget);
-    expect(find.text('40%'), findsOneWidget);
+    expect(find.byType(QuizHistoryScreen), findsOneWidget);
+    expect(find.text('Belum ada riwayat'), findsOneWidget);
   });
 
-  testWidgets('riwayat gagal dimuat: pesan error, coba lagi memuat ulang',
+  testWidgets('bagian pengingat dan tombol logout sementara masih ada',
       (tester) async {
-    final favorites = _FakeFavoritesStore();
-    final quiz = _FakeQuizRepo();
-    var calls = 0;
-    await _pump(
-      tester,
-      favorites: favorites,
-      quizFactory: (_) {
-        calls++;
-        return quiz;
-      },
-    );
-    expect(calls, 1);
+    await _pump(tester);
 
-    quiz.controller.addError(Exception('permission-denied'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Gagal memuat riwayat'), findsOneWidget);
-    expect(find.text('Coba lagi'), findsOneWidget);
-
-    await tester.tap(find.text('Coba lagi'));
-    await tester.pump();
-
-    expect(calls, 2);
+    expect(find.text('Pengingat Belajar'), findsOneWidget);
+    expect(find.text('Ingatkan saya belajar'), findsOneWidget);
+    expect(find.byType(LogoutButton), findsOneWidget);
   });
 }

@@ -14,11 +14,15 @@ class WordCard extends StatelessWidget {
     super.key,
     required this.entry,
     this.onTap,
+    this.onOpenDetail,
     this.showExample = true,
   });
 
   final VocabularyEntry entry;
   final VoidCallback? onTap;
+
+  /// Jika diisi, tampil panah kecil di kanan bawah yang membuka detail kata.
+  final VoidCallback? onOpenDetail;
 
   /// False untuk tampilan ringkas (mis. daftar favorit yang belum dibuka).
   final bool showExample;
@@ -66,6 +70,18 @@ class WordCard extends StatelessWidget {
               child: HighlightedText(text: example, keyword: entry.word),
             ),
           ],
+          if (onOpenDetail != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                onPressed: onOpenDetail,
+                icon: const Icon(Icons.chevron_right_rounded),
+                color: AppColors.textSecondary,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                tooltip: 'Lihat detail',
+              ),
+            ),
         ],
       ),
     );

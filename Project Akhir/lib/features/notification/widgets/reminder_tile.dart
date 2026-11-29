@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
 import '../providers/reminder_provider.dart';
 
-/// Kartu pengaturan pengingat harian di layar Profil & Progres.
+/// Kartu pengaturan pengingat harian di layar Progres.
 class ReminderTile extends StatelessWidget {
   const ReminderTile({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     final reminder = context.watch<ReminderProvider>();
     final s = reminder.settings;
+
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -39,17 +42,31 @@ class ReminderTile extends StatelessWidget {
             },
           ),
           if (reminder.permissionDenied)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
               child: Text(
                 'Izin notifikasi ditolak. Aktifkan di Pengaturan > Aplikasi > '
                 'Voca > Notifikasi, lalu coba lagi.',
+                style: text.bodySmall,
               ),
             ),
           if (reminder.error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text('Gagal: ${reminder.error}'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.md,
+              ),
+              child: Text(
+                reminder.error!,
+                style: text.bodySmall?.copyWith(color: AppColors.error),
+              ),
             ),
         ],
       ),

@@ -6,6 +6,7 @@ import '../services/notification_service.dart';
 import '../services/push_token_store.dart';
 
 /// Mengelola izin notifikasi dan token FCM milik pengguna yang login.
+/// Pengingat belajar dikelola ReminderProvider, bukan di sini.
 /// UID diisi lewat [updateUser] (dipanggil ChangeNotifierProxyProvider).
 class NotificationProvider extends ChangeNotifier {
   NotificationProvider(
@@ -46,8 +47,8 @@ class NotificationProvider extends ChangeNotifier {
     _token = null;
     _error = null;
 
-    // Token milik perangkat dibatalkan saat keluar atau ganti akun, supaya
-    // pesan akun lama tidak masuk ke sesi akun lain di perangkat yang sama.
+    // Token perangkat dibatalkan saat keluar atau ganti akun, supaya pesan
+    // akun lama tidak masuk ke sesi akun lain di perangkat yang sama.
     final cleanup = wasLoggedIn ? _deleteTokenQuietly() : null;
 
     if (uid != null) unawaited(_setup(uid, session, cleanup));
@@ -89,7 +90,7 @@ class NotificationProvider extends ChangeNotifier {
       _token = token;
       notifyListeners();
     } catch (_) {
-      // Gagal menyimpan token baru; akan dicoba lagi saat login berikutnya.
+      // Gagal menyimpan token baru; dicoba lagi saat login berikutnya.
     }
   }
 

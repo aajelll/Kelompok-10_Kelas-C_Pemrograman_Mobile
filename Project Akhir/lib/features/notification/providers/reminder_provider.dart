@@ -6,6 +6,11 @@ import '../services/reminder_store.dart';
 class ReminderProvider extends ChangeNotifier {
   ReminderProvider(this._scheduler, this._store);
 
+  static const _saveFailed =
+      'Pengingat gagal disimpan. Periksa koneksi lalu coba lagi.';
+  static const _loadFailed =
+      'Pengaturan pengingat gagal dimuat. Periksa koneksi lalu coba lagi.';
+
   final ReminderScheduler _scheduler;
   final ReminderStore _store;
 
@@ -25,23 +30,33 @@ class ReminderProvider extends ChangeNotifier {
   /// Dipanggil dari ProxyProvider saat UID berubah.
   void updateUser(String? uid) {
     if (uid == _uid) return;
+    final hadUser = _uid != null;
     _uid = uid;
     _settings = const ReminderSettings();
     _permissionDenied = false;
     _error = null;
-    if (uid == null) {
-      // Logout: hentikan pengingat milik user sebelumnya di perangkat ini.
+
+    // Keluar atau ganti akun: hentikan pengingat milik akun sebelumnya di
+    // perangkat ini.
+    final cleanup = hadUser ? _cancelQuietly() : null;
+
+    if (uid != null) {
       Future.microtask(() async {
-        try {
-          await _scheduler.cancel();
-        } catch (_) {}
+        await cleanup;
+        await _load(uid);
       });
-      return;
     }
-    Future.microtask(() => _load(uid));
   }
 
   bool _stale(String uid) => _disposed || _uid != uid;
+
+  Future<void> _cancelQuietly() async {
+    try {
+      await _scheduler.cancel();
+    } catch (_) {
+      // Upaya terbaik.
+    }
+  }
 
   Future<void> _load(String uid) async {
     try {
@@ -52,9 +67,9 @@ class ReminderProvider extends ChangeNotifier {
         await _scheduler.initialize();
         await _scheduler.schedule(loaded.hour, loaded.minute);
       }
-    } catch (e) {
+    } catch (_) {
       if (_stale(uid)) return;
-      _error = e.toString();
+      _error = _loadFailed;
     }
     _notify();
   }
@@ -62,6 +77,7 @@ class ReminderProvider extends ChangeNotifier {
   Future<void> setEnabled(bool value) async {
     final uid = _uid;
     if (uid == null || _busy) return;
+    final previous = _settings;
     _busy = true;
     _error = null;
     _notify();
@@ -80,8 +96,9 @@ class ReminderProvider extends ChangeNotifier {
       final next = _settings.copyWith(enabled: value);
       await _store.save(uid, next);
       if (!_stale(uid)) _settings = next;
-    } catch (e) {
-      _error = e.toString();
+    } catch (_) {
+      await _restoreSchedule(previous);
+      if (!_stale(uid)) _error = _saveFailed;
     } finally {
       _busy = false;
       _notify();
@@ -91,6 +108,7 @@ class ReminderProvider extends ChangeNotifier {
   Future<void> setTime(int hour, int minute) async {
     final uid = _uid;
     if (uid == null || _busy) return;
+    final previous = _settings;
     _busy = true;
     _error = null;
     _notify();
@@ -102,11 +120,25 @@ class ReminderProvider extends ChangeNotifier {
       }
       await _store.save(uid, next);
       if (!_stale(uid)) _settings = next;
-    } catch (e) {
-      _error = e.toString();
+    } catch (_) {
+      await _restoreSchedule(previous);
+      if (!_stale(uid)) _error = _saveFailed;
     } finally {
       _busy = false;
       _notify();
+    }
+  }
+
+  /// Mengembalikan jadwal lokal ke keadaan sebelum perubahan yang gagal.
+  Future<void> _restoreSchedule(ReminderSettings previous) async {
+    try {
+      if (previous.enabled) {
+        await _scheduler.schedule(previous.hour, previous.minute);
+      } else {
+        await _scheduler.cancel();
+      }
+    } catch (_) {
+      // Dipasang ulang dari Firestore saat login berikutnya.
     }
   }
 

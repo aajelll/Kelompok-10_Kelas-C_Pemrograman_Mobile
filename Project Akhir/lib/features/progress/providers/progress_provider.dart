@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../shared/models/quiz_result.dart';
 import '../../quiz/services/quiz_result_repository.dart';
 import '../../vocabulary/providers/vocabulary_provider.dart' show LoadStatus;
+import '../models/learner_level.dart';
 
 /// Riwayat dan statistik kuis milik pengguna yang sedang login.
 /// UID diisi lewat [updateUser] (dipanggil ChangeNotifierProxyProvider).
@@ -17,7 +18,7 @@ class ProgressProvider extends ChangeNotifier {
 
   final QuizResultRepository Function(String uid) _repositoryFactory;
 
-  /// Jumlah item yang ditampilkan di riwayat.
+  /// Batas untuk [recent].
   final int maxHistory;
 
   String? _uid;
@@ -36,8 +37,17 @@ class ProgressProvider extends ChangeNotifier {
   /// Hasil kuis paling baru, atau null jika belum pernah kuis.
   QuizResult? get lastResult => _results.isEmpty ? null : _results.first;
 
-  /// Riwayat terbaru (paling baru di atas), dibatasi [maxHistory].
+  /// Seluruh riwayat kuis, paling baru di atas.
+  List<QuizResult> get history => List.unmodifiable(_results);
+
+  /// Riwayat terbaru dibatasi [maxHistory].
   List<QuizResult> get recent => _results.take(maxHistory).toList();
+
+  /// Total jawaban benar dari semua kuis.
+  int get totalCorrect => _results.fold(0, (sum, r) => sum + r.score);
+
+  /// Tingkat pengguna berdasarkan [totalCorrect].
+  LearnerLevel get level => LearnerLevel.fromTotalCorrect(totalCorrect);
 
   /// Dipanggil saat UID berubah (login, logout, ganti akun).
   /// Langganan lama dibatalkan, jadi data akun lain tidak bisa bocor.

@@ -31,7 +31,6 @@ class LocalReminderScheduler implements ReminderScheduler {
   @override
   Future<void> initialize() async {
     if (_initialized) return;
-    _initialized = true;
     tz_data.initializeTimeZones();
     final zone = await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(zone.identifier));
@@ -42,6 +41,9 @@ class LocalReminderScheduler implements ReminderScheduler {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(channel);
+    // Ditandai berhasil hanya setelah semua langkah sukses, supaya kegagalan
+    // (mis. zona waktu tidak terbaca) bisa dicoba ulang.
+    _initialized = true;
   }
 
   @override
@@ -55,8 +57,8 @@ class LocalReminderScheduler implements ReminderScheduler {
   Future<void> schedule(int hour, int minute) {
     return _plugin.zonedSchedule(
       id: _notificationId,
-      title: 'Waktunya belajar kosakata',
-      body: 'Luangkan beberapa menit untuk latihan hari ini.',
+      title: 'Belajar Satu Kata Lagi Yuk Hari Ini!',
+      body: 'Waktunya belajar satu kata baru dan uji kemampuanmu dengan kuis hari ini',
       scheduledDate: nextOccurrence(hour, minute),
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
@@ -82,8 +84,19 @@ class LocalReminderScheduler implements ReminderScheduler {
   /// Waktu berikutnya jam:menit (hari ini bila belum lewat, selain itu besok).
   static tz.TZDateTime nextOccurrence(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
-    var date = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
-    if (!date.isAfter(now)) date = date.add(const Duration(days: 1));
+    var date =
+        tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (!date.isAfter(now)) {
+      // day + 1 aman terhadap pergantian bulan, tahun, dan jam musim panas.
+      date = tz.TZDateTime(
+        tz.local,
+        now.year,
+        now.month,
+        now.day + 1,
+        hour,
+        minute,
+      );
+    }
     return date;
   }
 }

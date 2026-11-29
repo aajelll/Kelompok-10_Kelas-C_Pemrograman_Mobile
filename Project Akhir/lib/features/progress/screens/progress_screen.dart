@@ -1,228 +1,119 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/extensions/datetime_extensions.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/state_message.dart';
-import '../../../shared/models/quiz_result.dart';
+import '../../../core/widgets/stat_card.dart';
+import '../../../core/widgets/user_avatar.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../auth/widgets/logout_button.dart';
-import '../../auth/widgets/profile_card.dart';
 import '../../notification/widgets/reminder_tile.dart';
-import '../../quiz/screens/quiz_screen.dart';
 import '../../vocabulary/providers/favorites_provider.dart';
 import '../../vocabulary/providers/vocabulary_provider.dart' show LoadStatus;
+import '../../vocabulary/screens/favorites_screen.dart';
 import '../providers/progress_provider.dart';
+import 'quiz_history_screen.dart';
 
-class ProgressScreen extends StatefulWidget {
+class ProgressScreen extends StatelessWidget {
   const ProgressScreen({super.key});
 
-  @override
-  State<ProgressScreen> createState() => _ProgressScreenState();
-}
+  void _open(BuildContext context, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
 
-class _ProgressScreenState extends State<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final auth = context.watch<AuthProvider>();
     final favorites = context.watch<FavoritesProvider>();
     final progress = context.watch<ProgressProvider>();
-    final last = progress.lastResult;
+    final progressReady = progress.status == LoadStatus.success;
 
     // Tanda "-" selama data belum tersedia, supaya tidak tampil "0" palsu.
     final favoritesValue =
         favorites.status == LoadStatus.success ? '${favorites.count}' : '-';
-    final completedValue = progress.status == LoadStatus.success
-        ? '${progress.completedCount}'
-        : '-';
-    final lastValue =
-        last == null ? '-' : '${last.score}/${last.totalQuestions}';
+    final completedValue = progressReady ? '${progress.completedCount}' : '-';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil & Progres')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          // ===== 1. PROFIL (widget milik Anggota 1) =====
-          const ProfileCard(),
-
-          // ===== 2. PROGRES (milik Anggota 3) =====
-          const SizedBox(height: AppSpacing.lg),
-          Text('Progres belajar', style: text.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.favorite,
-                  value: favoritesValue,
-                  label: 'Kata favorit',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.task_alt,
-                  value: completedValue,
-                  label: 'Kuis selesai',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.emoji_events_outlined,
-                  value: lastValue,
-                  label: 'Skor terakhir',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const QuizScreen()),
-            ),
-            icon: const Icon(Icons.quiz_outlined),
-            label: const Text('Mulai kuis'),
-          ),
-
-          const SizedBox(height: AppSpacing.lg),
-          Text('Pengingat belajar', style: text.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          const ReminderTile(),
-
-          const SizedBox(height: AppSpacing.lg),
-          Text('Riwayat kuis', style: text.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          _buildHistory(progress),
-
-          // ===== 3. LOGOUT (widget milik Anggota 1) =====
-          const SizedBox(height: AppSpacing.lg),
-          const LogoutButton(),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistory(ProgressProvider progress) {
-    switch (progress.status) {
-      case LoadStatus.idle:
-        return const StateMessage(
-          icon: Icons.lock_outline,
-          title: 'Masuk untuk melihat riwayat kuis',
-        );
-      case LoadStatus.loading:
-        return const Padding(
-          padding: EdgeInsets.all(AppSpacing.lg),
-          child: Center(child: CircularProgressIndicator()),
-        );
-      case LoadStatus.error:
-        return Column(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
-            StateMessage(
-              icon: Icons.error_outline,
-              color: AppColors.error,
-              title: progress.error ?? 'Terjadi kesalahan.',
+            Center(child: UserAvatar(name: auth.displayName, size: 80)),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              auth.displayName,
+              style: text.headlineSmall,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            OutlinedButton.icon(
-              onPressed: progress.retry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Coba lagi'),
+            const SizedBox(height: AppSpacing.xs),
+            _LevelEmailRow(
+              // Level baru ditampilkan setelah riwayat kuis termuat.
+              level: progressReady ? progress.level.label : null,
+              email: auth.email,
             ),
-          ],
-        );
-      case LoadStatus.success:
-        final items = progress.recent;
-        if (items.isEmpty) {
-          return const StateMessage(
-            icon: Icons.history,
-            title: 'Belum ada kuis yang diselesaikan',
-            subtitle: 'Kerjakan kuis pertamamu untuk melihat skor di sini.',
-          );
-        }
-        return Column(
-          children: [
-            for (final result in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _HistoryItem(result: result),
-              ),
-          ],
-        );
-    }
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.value,
-    required this.label,
-  });
-
-  final IconData icon;
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(
-        vertical: AppSpacing.md,
-        horizontal: AppSpacing.sm,
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: AppColors.primary),
-          const SizedBox(height: AppSpacing.xs),
-          Text(value, style: text.headlineMedium),
-          Text(label, style: text.bodySmall, textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}
-
-class _HistoryItem extends StatelessWidget {
-  const _HistoryItem({required this.result});
-
-  final QuizResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final percent = result.totalQuestions == 0
-        ? 0
-        : result.score * 100 ~/ result.totalQuestions;
-
-    return AppCard(
-      child: Row(
-        children: [
-          const Icon(Icons.task_alt, color: AppColors.primary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(height: AppSpacing.lg),
+            Row(
               children: [
-                Text(
-                  '${result.score} / ${result.totalQuestions}',
-                  style: text.titleMedium,
+                Expanded(
+                  child: StatCard(
+                    icon: Icons.star_rounded,
+                    label: 'Kata Favorit',
+                    value: favoritesValue,
+                    onTap: () => _open(context, const FavoritesScreen()),
+                  ),
                 ),
-                Text(result.completedAt.displayDate, style: text.bodySmall),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: StatCard(
+                    icon: Icons.task_alt_rounded,
+                    label: 'Kuis Selesai',
+                    value: completedValue,
+                    onTap: () => _open(context, const QuizHistoryScreen()),
+                  ),
+                ),
               ],
             ),
-          ),
-          Text(
-            '$percent%',
-            style: text.bodyMedium?.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.lg),
+            Text('Pengingat Belajar', style: text.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            const ReminderTile(),
+            const SizedBox(height: AppSpacing.lg),
+            // Sementara: dipindah ke halaman Detail Profil pada Tahap 4.
+            const LogoutButton(),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Baris "Level │ email" di bawah nama.
+class _LevelEmailRow extends StatelessWidget {
+  const _LevelEmailRow({required this.level, required this.email});
+
+  final String? level;
+  final String email;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final level = this.level;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (level != null) ...[
+          Text(level, style: style),
+          const SizedBox(width: AppSpacing.md),
+          Container(width: 1, height: 16, color: AppColors.textPrimary),
+          const SizedBox(width: AppSpacing.md),
+        ],
+        Flexible(
+          child: Text(email, style: style, overflow: TextOverflow.ellipsis),
+        ),
+      ],
     );
   }
 }
