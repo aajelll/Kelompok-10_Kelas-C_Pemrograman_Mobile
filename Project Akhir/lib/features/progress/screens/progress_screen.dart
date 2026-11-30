@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/streak_flame_icon.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../notification/providers/reminder_provider.dart';
 import '../../streak/providers/streak_provider.dart';
@@ -38,7 +39,7 @@ class ProgressScreen extends StatelessWidget {
         : '${lastResult.score}/${lastResult.totalQuestions}';
 
     // Level berdasarkan jumlah kuis
-    final level = _levelLabel(quizCount);
+    final level = _levelInfo(quizCount);
 
     return Scaffold(
       body: CustomScrollView(
@@ -47,7 +48,7 @@ class ProgressScreen extends StatelessWidget {
           SliverToBoxAdapter(
             child: Container(
               decoration: const BoxDecoration(
-                gradient: AppColors.gradientPrimary,
+                color: AppColors.primary,
                 borderRadius: BorderRadius.vertical(
                     bottom: Radius.circular(AppRadius.xl)),
               ),
@@ -70,20 +71,29 @@ class ProgressScreen extends StatelessWidget {
                               height: 64,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.white.withOpacity(0.25),
+                                color: Colors.white.withValues(alpha: 0.25),
                                 border: Border.all(
                                     color: Colors.white, width: 2),
                               ),
-                              child: Center(
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
+                              child: auth.photoBytes != null
+                                  ? ClipOval(
+                                      child: Image.memory(
+                                        auth.photoBytes!,
+                                        width: 64,
+                                        height: 64,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    )
+                                  : Center(
+                                      child: Text(
+                                        initial,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
@@ -96,20 +106,31 @@ class ProgressScreen extends StatelessWidget {
                                           fontWeight: FontWeight.w700)),
                                   Text(email,
                                       style: text.bodySmall?.copyWith(
-                                          color: Colors.white.withOpacity(0.8))),
+                                          color: Colors.white.withValues(alpha: 0.8))),
                                   const SizedBox(height: AppSpacing.xs),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.sm, vertical: 2),
+                                        horizontal: AppSpacing.sm, vertical: 3),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.2),
+                                      color: Colors.white.withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(
                                           AppRadius.full),
                                     ),
-                                    child: Text(level,
-                                        style: text.bodySmall?.copyWith(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w600)),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          level.icon,
+                                          color: level.color,
+                                          size: 15,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(level.label,
+                                            style: text.bodySmall?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w600)),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
@@ -128,7 +149,7 @@ class ProgressScreen extends StatelessWidget {
                               icon: Icons.favorite_rounded),
                           _HeaderStat(
                               value: '$quizCount', label: 'Kuis',
-                              icon: Icons.quiz_rounded),
+                              icon: Icons.fact_check_rounded),
                           _HeaderStat(
                               value: '${streak.count}', label: 'Streak',
                               icon: Icons.local_fire_department_rounded),
@@ -163,8 +184,8 @@ class ProgressScreen extends StatelessWidget {
 
                 // Kuis Selesai
                 _MenuCard(
-                  icon: Icons.quiz_rounded,
-                  iconColor: const Color(0xFF43CBFF),
+                  icon: Icons.fact_check_rounded,
+                  iconColor: AppColors.primary,
                   title: 'Kuis Selesai',
                   subtitle: '$quizCount kuis diselesaikan',
                   onTap: () => Navigator.of(context).push(
@@ -184,7 +205,13 @@ class ProgressScreen extends StatelessWidget {
                 // Streak detail
                 _MenuCard(
                   icon: Icons.local_fire_department_rounded,
-                  iconColor: const Color(0xFFFFD93D),
+                  iconColor: StreakFlameIcon.colorFor(streak.level,
+                      alive: streak.isAlive),
+                  leading: StreakFlameIcon(
+                    alive: streak.isAlive,
+                    level: streak.level,
+                    size: 28,
+                  ),
                   title: 'Streak Belajar',
                   subtitle: '${streak.count} hari beruntun • ${streak.level.label}',
                   onTap: () => _showStreakSheet(context, streak),
@@ -213,12 +240,40 @@ class ProgressScreen extends StatelessWidget {
     );
   }
 
-  String _levelLabel(int quizCount) {
-    if (quizCount >= 50) return '🏆 Expert';
-    if (quizCount >= 20) return '⭐ Advanced';
-    if (quizCount >= 10) return '📚 Intermediate';
-    if (quizCount >= 3) return '🌱 Elementary';
-    return '🔰 Beginner';
+  ({String label, IconData icon, Color color}) _levelInfo(int quizCount) {
+    if (quizCount >= 50) {
+      return (
+        label: 'Expert',
+        icon: Icons.emoji_events_rounded,
+        color: const Color(0xFFFFD700),
+      );
+    }
+    if (quizCount >= 20) {
+      return (
+        label: 'Advanced',
+        icon: Icons.emoji_events_rounded,
+        color: const Color(0xFFFFD700),
+      );
+    }
+    if (quizCount >= 10) {
+      return (
+        label: 'Intermediate',
+        icon: Icons.emoji_events_rounded,
+        color: const Color(0xFF93C5FD),
+      );
+    }
+    if (quizCount >= 3) {
+      return (
+        label: 'Elementary',
+        icon: Icons.directions_run_rounded,
+        color: const Color(0xFF93C5FD),
+      );
+    }
+    return (
+      label: 'Beginner',
+      icon: Icons.directions_run_rounded,
+      color: const Color(0xFFFFD700),
+    );
   }
 
   void _showStreakSheet(BuildContext context, StreakProvider streak) {
@@ -291,12 +346,14 @@ class _MenuCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.leading,
   });
   final IconData icon;
   final Color iconColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -309,10 +366,12 @@ class _MenuCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
+              color: iconColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            child: Icon(icon, color: iconColor, size: 24),
+            child: Center(
+              child: leading ?? Icon(icon, color: iconColor, size: 24),
+            ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -579,7 +638,7 @@ class _DarkModeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    const iconColor = Color(0xFF6C63FF);
+    const iconColor = AppColors.primary;
 
     return AppCard(
       child: Row(
@@ -646,7 +705,13 @@ class _StreakSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('🔥 Streak Belajar', style: text.titleLarge),
+          StreakFlameIcon(
+            alive: streak.isAlive,
+            level: streak.level,
+            size: 80,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Streak Belajar', style: text.titleLarge),
           const SizedBox(height: AppSpacing.xs),
           Text(
             streak.isAlive
@@ -661,9 +726,10 @@ class _StreakSheet extends StatelessWidget {
           ...levels.map((l) {
             final isActive = l.index <= streak.level.index && streak.isAlive;
             return ListTile(
-              leading: Text(
-                _emoji(l),
-                style: const TextStyle(fontSize: 24),
+              leading: StreakFlameIcon(
+                alive: true,
+                level: l,
+                size: 32,
               ),
               title: Text(l.label),
               subtitle: Text(l.description),
@@ -677,14 +743,5 @@ class _StreakSheet extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _emoji(StreakLevel l) {
-    switch (l) {
-      case StreakLevel.yellow: return '🌟';
-      case StreakLevel.orange: return '🔥';
-      case StreakLevel.red: return '💥';
-      case StreakLevel.purple: return '⚡';
-    }
   }
 }

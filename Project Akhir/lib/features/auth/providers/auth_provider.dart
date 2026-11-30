@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -10,9 +11,17 @@ class AuthProvider extends ChangeNotifier {
       : _auth = auth ?? FirebaseAuth.instance,
         _profileStore = profileStore ?? FirestoreUserProfileStore() {
     _user = _auth.currentUser;
+    if (_user != null) {
+      unawaited(_loadPhoto(_user!.uid));
+    }
     _subscription = _auth.userChanges().listen((user) {
       _user = user;
       _initialized = true;
+      if (user != null) {
+        unawaited(_loadPhoto(user.uid));
+      } else {
+        _photoBytes = null;
+      }
       notifyListeners();
     });
   }
@@ -25,6 +34,7 @@ class AuthProvider extends ChangeNotifier {
   bool _initialized = false;
   bool _isLoading = false;
   String? _errorMessage;
+  Uint8List? _photoBytes;
 
   User? get user => _user;
   String? get uid => _user?.uid;
@@ -32,6 +42,7 @@ class AuthProvider extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  Uint8List? get photoBytes => _photoBytes;
 
   String get displayName {
     final name = _user?.displayName?.trim();
@@ -84,6 +95,25 @@ class AuthProvider extends ChangeNotifier {
         await user.reauthenticateWithCredential(cred);
         await user.verifyBeforeUpdateEmail(newEmail.trim());
       });
+
+  /// Simpan foto profil ke Firebase Firestore.
+  Future<bool> updateProfilePhoto(Uint8List bytes) => _run(() async {
+        final user = _auth.currentUser;
+        if (user == null) return;
+        final encoded = base64Encode(bytes);
+        await _profileStore.savePhoto(user.uid, encoded);
+        _photoBytes = bytes;
+      });
+
+  Future<void> _loadPhoto(String uid) async {
+    try {
+      final raw = await _profileStore.loadPhoto(uid);
+      if (raw != null) {
+        _photoBytes = base64Decode(raw);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   /// Update password pengguna (memerlukan re-autentikasi).
   Future<bool> updatePassword(String currentPassword, String newPassword) =>

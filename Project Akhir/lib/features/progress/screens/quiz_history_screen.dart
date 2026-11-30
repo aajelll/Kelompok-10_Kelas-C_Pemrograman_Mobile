@@ -30,9 +30,7 @@ class QuizHistoryScreen extends StatelessWidget {
                   style: TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w700)),
               background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppColors.gradientPrimary,
-                ),
+                color: AppColors.primary,
               ),
             ),
             backgroundColor: AppColors.primary,
@@ -50,7 +48,7 @@ class QuizHistoryScreen extends StatelessWidget {
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: Column(
                         children: [
-                          const Icon(Icons.quiz_rounded,
+                          const Icon(Icons.fact_check_rounded,
                               color: AppColors.primary, size: 28),
                           const SizedBox(height: AppSpacing.xs),
                           Text('${progress.completedCount}',
@@ -207,8 +205,8 @@ class _QuizHistoryCard extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              gradient: AppColors.gradientPrimary,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
               shape: BoxShape.circle,
             ),
             child: Center(

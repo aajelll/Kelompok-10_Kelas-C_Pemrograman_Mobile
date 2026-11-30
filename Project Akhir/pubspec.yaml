@@ -45,6 +45,7 @@ dependencies:
   flutter_timezone: ^5.1.1
   flutter_local_notifications: ^23.0.3
   google_fonts: ^6.2.1
+  image_picker: ^1.1.2
   shared_preferences: ^2.3.0
 
 dev_dependencies:

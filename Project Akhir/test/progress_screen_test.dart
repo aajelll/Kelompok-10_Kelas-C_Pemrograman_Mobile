@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,9 @@ class _FakeAuth extends ChangeNotifier implements AuthProvider {
 
   @override
   String get email => 'budi@contoh.com';
+
+  @override
+  Uint8List? get photoBytes => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

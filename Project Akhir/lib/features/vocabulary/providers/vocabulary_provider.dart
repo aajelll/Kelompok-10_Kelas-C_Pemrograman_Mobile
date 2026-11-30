@@ -31,8 +31,8 @@ class VocabularyProvider extends ChangeNotifier {
   String get query => _query;
 
   /// Cari kata secara live (saat user mengetik huruf demi huruf).
-  /// Jika query 1 karakter → tampilkan semua kata dari seed yang diawali huruf itu.
-  /// Jika query lebih panjang → fetch dari API langsung.
+  /// Jika query cocok sebagai awalan di seedWords → tampilkan arti query itu
+  /// sendiri (jika ada) beserta kata-kata yang berawalan query tersebut.
   Future<void> search(String input) async {
     final query = input.trim().toLowerCase();
     if (query.isEmpty) {
@@ -41,41 +41,62 @@ class VocabularyProvider extends ChangeNotifier {
     }
 
     _query = query;
+    final token = ++_searchToken;
 
-    // === Mode prefix: 1 huruf atau query cocok sebagai awalan dari seedWords ===
     final prefixMatches = kSeedWords
         .where((w) => w.toLowerCase().startsWith(query))
         .toList()
       ..sort();
 
-    if (prefixMatches.isNotEmpty && query.length <= 2) {
-      // Tampilkan hasil prefix dari seed list (cached)
+    if (prefixMatches.isNotEmpty) {
       _searchStatus = LoadStatus.loading;
       _searchResult = null;
       _searchResults = const [];
+      _searchError = null;
       notifyListeners();
 
-      // Fetch semua yang match dari cache atau seed
       final fetched = <VocabularyEntry>[];
-      for (final word in prefixMatches.take(10)) {
+
+      // 1. Ambil arti dari kata/huruf yang diketik itu sendiri (misal "s")
+      final exact = _cache[query];
+      if (exact != null) {
+        fetched.add(exact);
+      } else {
+        final exactRes = await _fetch(query);
+        if (token != _searchToken) return;
+        if (exactRes is Success<VocabularyEntry>) {
+          fetched.add(exactRes.data);
+        }
+      }
+
+      // 2. Ambil kata-kata yang berawalan query
+      for (final word in prefixMatches
+          .where((w) => w.toLowerCase() != query)
+          .take(10)) {
         final cached = _cache[word];
         if (cached != null) {
           fetched.add(cached);
         } else {
           final res = await _fetch(word);
-          if (res is Success<VocabularyEntry>) fetched.add(res.data);
+          if (token != _searchToken) return;
+          if (res is Success<VocabularyEntry>) {
+            fetched.add(res.data);
+          }
         }
       }
+
+      if (token != _searchToken) return;
       _searchResults = fetched;
       _searchResult = fetched.isNotEmpty ? fetched.first : null;
-      _searchStatus = fetched.isNotEmpty ? LoadStatus.success : LoadStatus.error;
-      _searchError = fetched.isEmpty ? 'Tidak ada kata yang diawali "$query".' : null;
+      _searchStatus =
+          fetched.isNotEmpty ? LoadStatus.success : LoadStatus.error;
+      _searchError =
+          fetched.isEmpty ? 'Tidak ada kata yang diawali "$query".' : null;
       notifyListeners();
       return;
     }
 
     // === Mode detail: fetch dari API ===
-    final token = ++_searchToken;
     _searchStatus = LoadStatus.loading;
     _searchResult = null;
     _searchResults = const [];

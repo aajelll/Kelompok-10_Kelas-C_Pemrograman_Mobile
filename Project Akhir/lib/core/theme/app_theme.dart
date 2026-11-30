@@ -3,11 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
   // ── Light ──────────────────────────────────────────────────────────────────
-  static const primary = Color(0xFF6C63FF);       // violet utama
-  static const primaryDark = Color(0xFF5A52E0);
-  static const primarySoft = Color(0xFFEEEDFF);
-  static const secondary = Color(0xFFFF6584);     // pink aksen
-  static const accent = Color(0xFF43CBFF);        // cyan aksen
+  static const primary = Color(0xFF2563EB);       // biru utama
+  static const primaryDark = Color(0xFF1D4ED8);
+  static const primarySoft = Color(0xFFEFF6FF);
+  static const secondary = Color(0xFF3B82F6);     // biru aksen
+  static const accent = Color(0xFF38BDF8);        // biru muda aksen
   static const background = Color(0xFFF4F6FB);
   static const surface = Colors.white;
   static const border = Color(0xFFE4E9F2);
@@ -24,33 +24,6 @@ class AppColors {
   static const darkBorder = Color(0xFF2E3156);
   static const darkTextPrimary = Color(0xFFF1F3FF);
   static const darkTextSecondary = Color(0xFF8A8FB5);
-
-  // ── Gradients ──────────────────────────────────────────────────────────────
-  static const gradientPrimary = LinearGradient(
-    colors: [Color(0xFF6C63FF), Color(0xFF9B59B6)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-  static const gradientHome = LinearGradient(
-    colors: [Color(0xFF6C63FF), Color(0xFF43CBFF)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
-  static const gradientStreak1 = LinearGradient(   // awal: kuning-oranye
-    colors: [Color(0xFFFFD93D), Color(0xFFFF6B35)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-  static const gradientStreak2 = LinearGradient(   // tengah: oranye-merah
-    colors: [Color(0xFFFF6B35), Color(0xFFE63946)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
-  static const gradientStreak3 = LinearGradient(   // tinggi: merah-ungu
-    colors: [Color(0xFFE63946), Color(0xFF9B59B6)],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
 }
 
 class AppSpacing {
@@ -176,7 +149,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: AppColors.primarySoft,
         elevation: 12,
-        shadowColor: const Color(0x2A6C63FF),
+        shadowColor: const Color(0x2A2563EB),
         height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);

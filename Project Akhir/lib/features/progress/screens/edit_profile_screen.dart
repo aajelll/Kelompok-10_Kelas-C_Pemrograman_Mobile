@@ -1,8 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/app_card.dart';
 import '../../auth/providers/auth_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -12,20 +14,153 @@ class EditProfileScreen extends StatefulWidget {
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
-class _EditProfileScreenState extends State<EditProfileScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tab;
+class _EditProfileScreenState extends State<EditProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _picker = ImagePicker();
+
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
+  final _currentPasswordCtrl = TextEditingController();
+  final _newPasswordCtrl = TextEditingController();
+  final _confirmPasswordCtrl = TextEditingController();
+
+  late String _initialName;
+  late String _initialEmail;
+  Uint8List? _pickedPhotoBytes;
+
+  bool _hideCurrent = true;
+  bool _hideNew = true;
+  bool _hideConfirm = true;
 
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 3, vsync: this);
+    final auth = context.read<AuthProvider>();
+    _initialName = auth.displayName;
+    _initialEmail = auth.email;
+    _nameCtrl = TextEditingController(text: _initialName);
+    _emailCtrl = TextEditingController(text: _initialEmail);
+
+    _nameCtrl.addListener(_onChanged);
+    _emailCtrl.addListener(_onChanged);
+    _currentPasswordCtrl.addListener(_onChanged);
+    _newPasswordCtrl.addListener(_onChanged);
+    _confirmPasswordCtrl.addListener(_onChanged);
   }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _nameChanged => _nameCtrl.text.trim() != _initialName.trim();
+  bool get _emailChanged => _emailCtrl.text.trim() != _initialEmail.trim();
+  bool get _passwordChanged => _newPasswordCtrl.text.isNotEmpty;
+  bool get _photoChanged => _pickedPhotoBytes != null;
+
+  bool get _hasChanges =>
+      _nameChanged || _emailChanged || _passwordChanged || _photoChanged;
 
   @override
   void dispose() {
-    _tab.dispose();
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _currentPasswordCtrl.dispose();
+    _newPasswordCtrl.dispose();
+    _confirmPasswordCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickPhotoFromGallery() async {
+    final file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 400,
+      maxHeight: 400,
+      imageQuality: 70,
+    );
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() => _pickedPhotoBytes = bytes);
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    var ok = true;
+
+    if (_photoChanged) {
+      ok = await auth.updateProfilePhoto(_pickedPhotoBytes!);
+      if (!ok) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(content: Text(auth.errorMessage ?? 'Gagal menyimpan foto.')),
+        );
+        return;
+      }
+    }
+
+    if (_nameChanged) {
+      ok = await auth.updateDisplayName(_nameCtrl.text);
+      if (!ok) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(content: Text(auth.errorMessage ?? 'Gagal memperbarui nama.')),
+        );
+        return;
+      }
+      _initialName = _nameCtrl.text.trim();
+    }
+
+    if (_emailChanged) {
+      ok = await auth.updateEmail(
+        _emailCtrl.text,
+        _currentPasswordCtrl.text,
+      );
+      if (!ok) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+              content: Text(auth.errorMessage ?? 'Gagal memperbarui email.')),
+        );
+        return;
+      }
+      _initialEmail = _emailCtrl.text.trim();
+    }
+
+    if (_passwordChanged) {
+      ok = await auth.updatePassword(
+        _currentPasswordCtrl.text,
+        _newPasswordCtrl.text,
+      );
+      if (!ok) {
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+              content: Text(auth.errorMessage ?? 'Gagal memperbarui sandi.')),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _pickedPhotoBytes = null;
+      _currentPasswordCtrl.clear();
+      _newPasswordCtrl.clear();
+      _confirmPasswordCtrl.clear();
+    });
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _emailChanged
+              ? 'Profil diperbarui. Cek email baru untuk verifikasi.'
+              : 'Profil berhasil diperbarui.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -34,345 +169,208 @@ class _EditProfileScreenState extends State<EditProfileScreen>
     final text = Theme.of(context).textTheme;
     final name = auth.displayName;
     final initial = name.isEmpty ? '?' : name[0].toUpperCase();
+    final photo = _pickedPhotoBytes ?? auth.photoBytes;
 
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 180,
-            pinned: true,
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppColors.gradientPrimary,
-                ),
-                child: SafeArea(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.white.withOpacity(0.25),
-                          border: Border.all(color: Colors.white, width: 2),
+      appBar: AppBar(
+        title: const Text('Edit Profil'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            // ── Header Foto Profil ──
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xl),
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(AppRadius.xl)),
+              ),
+              child: Column(
+                children: [
+                  GestureDetector(
+                    onTap: auth.isLoading ? null : _pickPhotoFromGallery,
+                    child: Stack(
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.25),
+                            border: Border.all(color: Colors.white, width: 2.5),
+                          ),
+                          child: photo != null
+                              ? ClipOval(
+                                  child: Image.memory(
+                                    photo,
+                                    width: 88,
+                                    height: 88,
+                                    fit: BoxFit.cover,
+                                  ),
+                                )
+                              : Center(
+                                  child: Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
                         ),
-                        child: Center(
-                          child: Text(
-                            initial,
-                            style: const TextStyle(
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: const BoxDecoration(
                               color: Colors.white,
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.photo_library_rounded,
+                              size: 18,
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(name.isEmpty ? 'Pengguna' : name,
-                          style: text.titleMedium
-                              ?.copyWith(color: Colors.white)),
-                      Text(auth.email,
-                          style: text.bodySmall?.copyWith(
-                              color: Colors.white.withOpacity(0.8))),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            bottom: TabBar(
-              controller: _tab,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white.withOpacity(0.6),
-              indicatorColor: Colors.white,
-              tabs: const [
-                Tab(text: 'Nama'),
-                Tab(text: 'Email'),
-                Tab(text: 'Sandi'),
-              ],
-            ),
-          ),
-          SliverFillRemaining(
-            child: TabBarView(
-              controller: _tab,
-              children: const [
-                _NameTab(),
-                _EmailTab(),
-                _PasswordTab(),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NameTab extends StatefulWidget {
-  const _NameTab();
-  @override
-  State<_NameTab> createState() => _NameTabState();
-}
-
-class _NameTabState extends State<_NameTab> {
-  final _ctrl = TextEditingController();
-  final _form = GlobalKey<FormState>();
-
-  @override
-  void initState() {
-    super.initState();
-    final auth = context.read<AuthProvider>();
-    _ctrl.text = auth.displayName;
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Form(
-        key: _form,
-        child: Column(
-          children: [
-            AppCard(
-              child: TextFormField(
-                controller: _ctrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Tampilan',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
-                  border: InputBorder.none,
-                ),
-                validator: (v) =>
-                    (v?.trim().isEmpty ?? true) ? 'Nama tidak boleh kosong' : null,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton(
-              onPressed: auth.isLoading
-                  ? null
-                  : () async {
-                      if (!_form.currentState!.validate()) return;
-                      final ok = await auth.updateDisplayName(_ctrl.text);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text(ok
-                              ? 'Nama berhasil diperbarui!'
-                              : auth.errorMessage ?? 'Gagal.'),
-                        ));
-                      }
-                    },
-              child: auth.isLoading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : const Text('Simpan Nama'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmailTab extends StatefulWidget {
-  const _EmailTab();
-  @override
-  State<_EmailTab> createState() => _EmailTabState();
-}
-
-class _EmailTabState extends State<_EmailTab> {
-  final _email = TextEditingController();
-  final _pwd = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _obscure = true;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _pwd.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Form(
-        key: _form,
-        child: Column(
-          children: [
-            AppCard(
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Baru',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: InputBorder.none,
+                      ],
                     ),
-                    validator: (v) =>
-                        (v?.contains('@') ?? false) ? null : 'Email tidak valid',
                   ),
-                  const Divider(),
-                  TextFormField(
-                    controller: _pwd,
-                    obscureText: _obscure,
-                    decoration: InputDecoration(
-                      labelText: 'Kata Sandi Saat Ini',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: InputBorder.none,
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscure
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                      ),
-                    ),
-                    validator: (v) => (v?.length ?? 0) < 6
-                        ? 'Minimal 6 karakter'
-                        : null,
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Ketuk foto untuk pilih dari galeri',
+                    style: text.bodySmall
+                        ?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Link verifikasi akan dikirim ke email baru.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton(
-              onPressed: auth.isLoading
-                  ? null
-                  : () async {
-                      if (!_form.currentState!.validate()) return;
-                      final ok = await auth.updateEmail(
-                          _email.text, _pwd.text);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text(ok
-                              ? 'Link verifikasi dikirim!'
-                              : auth.errorMessage ?? 'Gagal.'),
-                        ));
-                      }
-                    },
-              child: const Text('Perbarui Email'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
-class _PasswordTab extends StatefulWidget {
-  const _PasswordTab();
-  @override
-  State<_PasswordTab> createState() => _PasswordTabState();
-}
-
-class _PasswordTabState extends State<_PasswordTab> {
-  final _curr = TextEditingController();
-  final _newPwd = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _obscure1 = true;
-  bool _obscure2 = true;
-
-  @override
-  void dispose() {
-    _curr.dispose();
-    _newPwd.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Form(
-        key: _form,
-        child: Column(
-          children: [
-            AppCard(
-              child: Column(
-                children: [
-                  TextFormField(
-                    controller: _curr,
-                    obscureText: _obscure1,
-                    decoration: InputDecoration(
-                      labelText: 'Kata Sandi Saat Ini',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: InputBorder.none,
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscure1
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
-                        onPressed: () =>
-                            setState(() => _obscure1 = !_obscure1),
+            // ── Form Gabungan (Nama, Email, Sandi) ──
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Tampilan',
+                        prefixIcon: Icon(Icons.person_outline),
                       ),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Nama wajib diisi'
+                          : null,
                     ),
-                    validator: (v) =>
-                        (v?.length ?? 0) < 6 ? 'Minimal 6 karakter' : null,
-                  ),
-                  const Divider(),
-                  TextFormField(
-                    controller: _newPwd,
-                    obscureText: _obscure2,
-                    decoration: InputDecoration(
-                      labelText: 'Kata Sandi Baru',
-                      prefixIcon:
-                          const Icon(Icons.lock_reset_outlined),
-                      border: InputBorder.none,
-                      suffixIcon: IconButton(
-                        icon: Icon(_obscure2
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
-                        onPressed: () =>
-                            setState(() => _obscure2 = !_obscure2),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email_outlined),
                       ),
-                    ),
-                    validator: (v) =>
-                        (v?.length ?? 0) < 6 ? 'Minimal 6 karakter' : null,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton(
-              onPressed: auth.isLoading
-                  ? null
-                  : () async {
-                      if (!_form.currentState!.validate()) return;
-                      final ok = await auth.updatePassword(
-                          _curr.text, _newPwd.text);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          content: Text(ok
-                              ? 'Kata sandi berhasil diperbarui!'
-                              : auth.errorMessage ?? 'Gagal.'),
-                        ));
-                        if (ok) {
-                          _curr.clear();
-                          _newPwd.clear();
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Email wajib diisi';
                         }
-                      }
-                    },
-              child: const Text('Perbarui Kata Sandi'),
+                        if (!v.contains('@')) return 'Format email tidak valid';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _currentPasswordCtrl,
+                      obscureText: _hideCurrent,
+                      decoration: InputDecoration(
+                        labelText: 'Kata Sandi Saat Ini',
+                        helperText: 'Diisi jika mengubah email atau sandi',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(_hideCurrent
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                          onPressed: () =>
+                              setState(() => _hideCurrent = !_hideCurrent),
+                        ),
+                      ),
+                      validator: (v) {
+                        if ((_emailChanged || _passwordChanged) &&
+                            (v == null || v.isEmpty)) {
+                          return 'Masukkan kata sandi saat ini untuk konfirmasi';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _newPasswordCtrl,
+                      obscureText: _hideNew,
+                      decoration: InputDecoration(
+                        labelText: 'Kata Sandi Baru (opsional)',
+                        prefixIcon: const Icon(Icons.lock_reset_outlined),
+                        suffixIcon: IconButton(
+                          icon: Icon(_hideNew
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                          onPressed: () => setState(() => _hideNew = !_hideNew),
+                        ),
+                      ),
+                      validator: (v) {
+                        if (v != null && v.isNotEmpty && v.length < 6) {
+                          return 'Kata sandi baru minimal 6 karakter';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextFormField(
+                      controller: _confirmPasswordCtrl,
+                      obscureText: _hideConfirm,
+                      decoration: InputDecoration(
+                        labelText: 'Konfirmasi Sandi Baru',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(_hideConfirm
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                          onPressed: () =>
+                              setState(() => _hideConfirm = !_hideConfirm),
+                        ),
+                      ),
+                      validator: (v) {
+                        if (_passwordChanged && v != _newPasswordCtrl.text) {
+                          return 'Konfirmasi kata sandi tidak cocok';
+                        }
+                        return null;
+                      },
+                    ),
+                    if (_hasChanges) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      ElevatedButton(
+                        onPressed: auth.isLoading ? null : _save,
+                        child: auth.isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Simpan'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ],
         ),

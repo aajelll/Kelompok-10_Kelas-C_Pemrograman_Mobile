@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/state_message.dart';
+import '../../../core/widgets/streak_flame_icon.dart';
 import '../../../shared/models/vocabulary_entry.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../quiz/screens/quiz_screen.dart';
@@ -51,11 +52,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          // ── Header gradient ──────────────────────────────────────────────
+          // ── Header (2x1: Sapaan + Streak Persegi) ─────────────────────────
           SliverToBoxAdapter(
             child: Container(
               decoration: const BoxDecoration(
-                gradient: AppColors.gradientHome,
+                color: AppColors.primary,
                 borderRadius: BorderRadius.vertical(
                   bottom: Radius.circular(AppRadius.xl),
                 ),
@@ -64,52 +65,31 @@ class _HomeScreenState extends State<HomeScreen> {
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                      AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
+                  child: Row(
                     children: [
-                      // Greeting row
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${_greeting()},',
-                                  style: text.bodyMedium?.copyWith(
-                                      color: Colors.white.withOpacity(0.85)),
-                                ),
-                                Text(
-                                  name.isNotEmpty ? name : 'Pelajar',
-                                  style: text.headlineMedium?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800),
-                                ),
-                              ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_greeting()},',
+                              style: text.bodyMedium?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.85)),
                             ),
-                          ),
-                          // Streak badge
-                          _StreakBadge(streak: streak),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      // Tombol Mulai Kuis
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.primary,
-                          minimumSize: const Size.fromHeight(52),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppRadius.lg)),
-                          elevation: 0,
+                            Text(
+                              name.isNotEmpty ? name : 'Pelajar',
+                              style: text.headlineMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
-                        onPressed: () => _open(const QuizScreen()),
-                        icon: const Icon(Icons.quiz_rounded),
-                        label: const Text('Mulai Kuis Sekarang',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
+                      const SizedBox(width: AppSpacing.md),
+                      _StreakBadge(streak: streak),
                     ],
                   ),
                 ),
@@ -125,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('📖  Kata Hari Ini', style: text.titleMedium),
+                  Text('Kata Hari Ini', style: text.titleMedium),
                   IconButton(
                     onPressed: vocab.dailyStatus == LoadStatus.loading
                         ? null
@@ -146,8 +126,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
+                AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
             sliver: SliverToBoxAdapter(child: _buildDaily(vocab)),
+          ),
+
+          // ── Tombol Mulai Kuis di bawah Kata Hari Ini ─────────────────────
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
+            sliver: SliverToBoxAdapter(
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.lg)),
+                  elevation: 0,
+                ),
+                onPressed: () => _open(const QuizScreen()),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Mulai Kuis Sekarang',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
           ),
         ],
       ),
@@ -208,43 +210,38 @@ class _StreakBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = streak.count;
-    final gradient = _gradientFor(streak.level);
 
     return GestureDetector(
       onTap: () => _showStreakDetail(context, streak),
       child: Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        width: 74,
+        height: 74,
         decoration: BoxDecoration(
-          gradient: streak.isAlive ? gradient : null,
-          color: streak.isAlive ? null : Colors.white.withOpacity(0.2),
-          borderRadius: BorderRadius.circular(AppRadius.full),
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
         ),
-        child: Row(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _StreakCharacter(alive: streak.isAlive, level: streak.level, size: 28),
-            const SizedBox(width: AppSpacing.xs),
+            StreakFlameIcon(
+              alive: streak.isAlive,
+              level: streak.level,
+              size: 36,
+            ),
+            const SizedBox(height: 2),
             Text(
               '$count',
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
-                fontSize: 16,
+                fontSize: 15,
               ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  Gradient _gradientFor(StreakLevel level) {
-    switch (level) {
-      case StreakLevel.yellow: return AppColors.gradientStreak1;
-      case StreakLevel.orange: return AppColors.gradientStreak2;
-      case StreakLevel.red: return AppColors.gradientStreak3;
-      case StreakLevel.purple: return AppColors.gradientStreak3;
-    }
   }
 
   void _showStreakDetail(BuildContext context, StreakProvider streak) {
@@ -279,10 +276,10 @@ class _StreakDetailSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          _StreakCharacter(alive: streak.isAlive, level: streak.level, size: 72),
+          StreakFlameIcon(alive: streak.isAlive, level: streak.level, size: 76),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            streak.isAlive ? '🔥 ${streak.count} Hari Beruntun!' : 'Streak Mati 😢',
+            streak.isAlive ? '${streak.count} Hari Beruntun!' : 'Streak Mati',
             style: text.titleLarge,
           ),
           Text(
@@ -317,7 +314,7 @@ class _LevelRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: Row(
         children: [
-          _StreakCharacter(alive: isActive, level: level, size: 32),
+          StreakFlameIcon(alive: true, level: level, size: 32),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
@@ -336,31 +333,6 @@ class _LevelRow extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// Karakter api dengan mata dan mulut.
-class _StreakCharacter extends StatelessWidget {
-  const _StreakCharacter(
-      {required this.alive, required this.level, required this.size});
-  final bool alive;
-  final StreakLevel level;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    // Karakter emoji api berbeda berdasarkan level
-    final emoji = alive ? _emoji() : '🩶';
-    return Text(emoji, style: TextStyle(fontSize: size * 0.75));
-  }
-
-  String _emoji() {
-    switch (level) {
-      case StreakLevel.yellow: return '🌟';
-      case StreakLevel.orange: return '🔥';
-      case StreakLevel.red: return '💥';
-      case StreakLevel.purple: return '⚡';
-    }
   }
 }
 

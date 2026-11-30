@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,6 +21,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -28,21 +31,28 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _onChanged() {
+    _debounce?.cancel();
     final q = _controller.text;
     if (q.isEmpty) {
       context.read<VocabularyProvider>().clearSearch();
-    } else {
-      context.read<VocabularyProvider>().search(q);
+      return;
     }
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) {
+        context.read<VocabularyProvider>().search(q);
+      }
+    });
   }
 
   void _clear() {
+    _debounce?.cancel();
     _controller.clear();
     context.read<VocabularyProvider>().clearSearch();
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.removeListener(_onChanged);
     _controller.dispose();
     _focus.dispose();
@@ -72,6 +82,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     controller: _controller,
                     focusNode: _focus,
                     textInputAction: TextInputAction.search,
+                    onSubmitted: (q) {
+                      _debounce?.cancel();
+                      context.read<VocabularyProvider>().search(q);
+                    },
                     decoration: InputDecoration(
                       hintText: 'Ketik kata bahasa Inggris…',
                       prefixIcon: const Icon(Icons.search_rounded),

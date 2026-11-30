@@ -20,11 +20,11 @@ class StreakProvider extends ChangeNotifier {
   bool get isAlive => _count > 0;
   bool get earnedToday => _loadedToday;
 
-  /// Warna gradien sesuai level streak.
+  /// Warna api sesuai level streak (20-30 hari per level).
   StreakLevel get level {
-    if (_count >= 30) return StreakLevel.purple;
-    if (_count >= 14) return StreakLevel.red;
-    if (_count >= 7) return StreakLevel.orange;
+    if (_count >= 80) return StreakLevel.purple;
+    if (_count >= 50) return StreakLevel.red;
+    if (_count >= 20) return StreakLevel.orange;
     return StreakLevel.yellow;
   }
 
@@ -110,10 +110,10 @@ extension StreakLevelX on StreakLevel {
 
   String get description {
     switch (this) {
-      case StreakLevel.yellow: return '1–6 hari';
-      case StreakLevel.orange: return '7–13 hari';
-      case StreakLevel.red: return '14–29 hari';
-      case StreakLevel.purple: return '30+ hari';
+      case StreakLevel.yellow: return '1–19 hari';
+      case StreakLevel.orange: return '20–49 hari';
+      case StreakLevel.red: return '50–79 hari';
+      case StreakLevel.purple: return '80+ hari';
     }
   }
 }

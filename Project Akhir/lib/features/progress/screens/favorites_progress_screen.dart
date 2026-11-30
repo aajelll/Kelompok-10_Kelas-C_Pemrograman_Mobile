@@ -29,9 +29,7 @@ class FavoritesProgressScreen extends StatelessWidget {
                   style: TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w700)),
               background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppColors.gradientPrimary,
-                ),
+                color: AppColors.primary,
               ),
             ),
             backgroundColor: AppColors.primary,

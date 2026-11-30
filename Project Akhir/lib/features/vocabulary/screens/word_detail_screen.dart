@@ -47,9 +47,7 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                     color: Colors.white, fontWeight: FontWeight.w700),
               ),
               background: Container(
-                decoration: const BoxDecoration(
-                  gradient: AppColors.gradientPrimary,
-                ),
+                color: AppColors.primary,
               ),
             ),
             backgroundColor: AppColors.primary,
@@ -205,45 +203,28 @@ class _DetailContent extends StatelessWidget {
   }
 
   List<Widget> _meaningSection(BuildContext context, TextTheme text) {
-    final widgets = <Widget>[];
-    String? lastPos;
-
+    final definitions = <String>[];
     for (final m in entry.meanings) {
-      if (m.partOfSpeech != lastPos) {
-        if (m.partOfSpeech.isNotEmpty) {
-          widgets.add(const SizedBox(height: AppSpacing.md));
-          widgets.add(
-            Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(m.partOfSpeech,
-                    style: text.titleMedium?.copyWith(
-                        color: AppColors.primary,
-                        fontStyle: FontStyle.italic)),
-              ],
-            ),
-          );
-        }
-        lastPos = m.partOfSpeech;
+      final def = m.definition.trim();
+      if (def.isNotEmpty && !definitions.contains(def)) {
+        definitions.add(def);
       }
-
-      widgets.add(const SizedBox(height: AppSpacing.sm));
-      widgets.add(
-        AppCard(
-          padding: const EdgeInsets.all(AppSpacing.sm + 4),
-          child: Text(m.definition, style: text.bodyMedium),
-        ),
-      );
     }
-    return widgets;
+    if (definitions.isEmpty) return const [];
+
+    return [
+      Text('Makna', style: text.titleMedium),
+      const SizedBox(height: AppSpacing.sm),
+      ...definitions.take(3).map(
+            (def) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                child: Text(def, style: text.bodyMedium),
+              ),
+            ),
+          ),
+    ];
   }
 }
 
