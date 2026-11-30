@@ -1,44 +1,61 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Kartu putih dengan border tipis dan bayangan lembut. Dipakai semua halaman
-/// agar tampilan konsisten.
+/// Kartu adaptif gelap/terang dengan border tipis dan bayangan lembut.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
     this.onTap,
     this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.color,
+    this.gradient,
+    this.borderRadius,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
+  final Color? color;
+  final Gradient? gradient;
+  final BorderRadius? borderRadius;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadius.lg);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = color ??
+        (isDark ? AppColors.darkCard : AppColors.surface);
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
+    final radius = borderRadius ?? BorderRadius.circular(AppRadius.lg);
 
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: const [
+        gradient: gradient,
+        boxShadow: [
           BoxShadow(
-            color: Color(0x140F172A),
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            color: isDark
+                ? Colors.black.withOpacity(0.3)
+                : const Color(0x146C63FF),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Material(
-        color: AppColors.surface,
+        color: gradient != null ? Colors.transparent : cardColor,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: const BorderSide(color: AppColors.border),
+          side: gradient != null
+              ? BorderSide.none
+              : BorderSide(color: borderColor, width: 1),
         ),
         child: InkWell(
           onTap: onTap,
+          borderRadius: radius,
+          splashColor: AppColors.primary.withOpacity(0.07),
+          highlightColor: AppColors.primary.withOpacity(0.04),
           child: Padding(padding: padding, child: child),
         ),
       ),

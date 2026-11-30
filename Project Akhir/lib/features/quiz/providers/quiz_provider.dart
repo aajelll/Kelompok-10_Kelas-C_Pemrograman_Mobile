@@ -16,8 +16,6 @@ enum QuizPhase { idle, loading, inProgress, finished, error }
 enum SaveStatus { idle, saving, saved, error }
 
 /// Mengelola satu sesi kuis: soal, jawaban, skor, dan penyimpanan hasil.
-/// Skor dihitung dari daftar jawaban, bukan dari penghitung yang ditambah-
-/// tambah, jadi menjawab ulang tidak bisa menghitung dua kali.
 class QuizProvider extends ChangeNotifier {
   QuizProvider(
     this._source, {
@@ -26,6 +24,7 @@ class QuizProvider extends ChangeNotifier {
     DateTime Function()? now,
     this.questionCount = 5,
     this.poolSize = 8,
+    this.onQuizFinished,
   })  : _storeFactory = storeFactory ?? FirestoreQuizResultRepository.new,
         _random = random ?? Random(),
         _now = now ?? DateTime.now;
@@ -35,17 +34,16 @@ class QuizProvider extends ChangeNotifier {
   final Random _random;
   final DateTime Function() _now;
 
-  /// Jumlah soal per sesi dan jumlah kata yang diambil dari API sebagai bahan.
+  /// Callback dipanggil setelah kuis selesai (untuk streak).
+  final Future<void> Function()? onQuizFinished;
+
   final int questionCount;
   final int poolSize;
 
-  /// Kata yang sudah diambil, supaya "ulangi kuis" tidak memanggil API lagi.
   final Map<String, VocabularyEntry> _cache = {};
 
   String? _uid;
   QuizResultRepository? _repository;
-
-  /// Penanda sesi: hasil async dari sesi lama diabaikan.
   int _session = 0;
 
   QuizPhase _phase = QuizPhase.idle;
@@ -75,7 +73,6 @@ class QuizProvider extends ChangeNotifier {
   bool get isAnswered => selectedIndex != null;
   bool get isLastQuestion => _currentIndex == _questions.length - 1;
 
-  /// Jumlah jawaban benar sejauh ini.
   int get score {
     var correct = 0;
     for (var i = 0; i < _questions.length; i++) {
@@ -84,8 +81,6 @@ class QuizProvider extends ChangeNotifier {
     return correct;
   }
 
-  /// Dipanggil saat UID berubah (login, logout, ganti akun).
-  /// Tidak memanggil notifyListeners karena dijalankan saat proses build.
   void updateUser(String? uid) {
     if (uid == _uid) return;
     _uid = uid;
@@ -95,7 +90,6 @@ class QuizProvider extends ChangeNotifier {
     _phase = QuizPhase.idle;
   }
 
-  /// Memulai sesi baru (juga dipakai untuk "ulangi kuis" dan coba lagi).
   Future<void> start() async {
     if (_phase == QuizPhase.loading) return;
     final session = ++_session;
@@ -133,7 +127,6 @@ class QuizProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Memilih jawaban untuk soal aktif. Hanya jawaban pertama yang dihitung.
   void select(int optionIndex) {
     if (_phase != QuizPhase.inProgress || isAnswered) return;
     if (optionIndex < 0 || optionIndex >= currentQuestion!.options.length) {
@@ -143,8 +136,6 @@ class QuizProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lanjut ke soal berikutnya, atau menyelesaikan kuis di soal terakhir.
-  /// Tidak melakukan apa pun jika soal aktif belum dijawab.
   Future<void> next() async {
     if (_phase != QuizPhase.inProgress || !isAnswered) return;
     if (!isLastQuestion) {
@@ -155,13 +146,11 @@ class QuizProvider extends ChangeNotifier {
     await _finish();
   }
 
-  /// Mencoba menyimpan ulang setelah gagal.
   Future<void> retrySave() async {
     if (_phase != QuizPhase.finished || _saveStatus != SaveStatus.error) return;
     await _save();
   }
 
-  /// Kembali ke kondisi awal (mis. setelah pulang ke Beranda).
   void reset() {
     _session++;
     _clearSession();
@@ -174,10 +163,18 @@ class QuizProvider extends ChangeNotifier {
       score: score,
       totalQuestions: _questions.length,
       completedAt: _now(),
+      answers: List<int?>.from(_answers),
+      questions: _questions.map((q) => q.word).toList(),
+      correctIndices: _questions.map((q) => q.correctIndex).toList(),
+      options: _questions.map((q) => List<String>.from(q.options)).toList(),
     );
     _phase = QuizPhase.finished;
     _saveStatus = SaveStatus.idle;
     notifyListeners();
+    // Notifikasi streak
+    if (onQuizFinished != null) {
+      await onQuizFinished!();
+    }
     await _save();
   }
 

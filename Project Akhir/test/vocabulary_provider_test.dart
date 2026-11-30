@@ -40,7 +40,7 @@ void main() {
 
       expect(provider.searchStatus, LoadStatus.success);
       expect(provider.searchResult?.word, 'candid');
-      expect(provider.query, 'Candid');
+      expect(provider.query, 'candid');
       expect(source.calls, ['candid']);
     });
 

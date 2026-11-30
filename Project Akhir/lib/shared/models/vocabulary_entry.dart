@@ -1,9 +1,13 @@
 class VocabularyEntry {
   final String word;
-  final String? phonetic;            // bisa null: tidak semua kata punya
+  final String? phonetic;
   final List<WordMeaning> meanings;
 
-  const VocabularyEntry({required this.word, this.phonetic, required this.meanings});
+  const VocabularyEntry({
+    required this.word,
+    this.phonetic,
+    required this.meanings,
+  });
 
   Map<String, dynamic> toMap() => {
         'word': word,
@@ -21,18 +25,31 @@ class VocabularyEntry {
 }
 
 class WordMeaning {
-  final String partOfSpeech;   // noun, verb, ...
+  final String partOfSpeech;
   final String definition;
-  final String? example;       // sering tidak tersedia di API
+  final String? example;
+  final List<String> synonyms;
 
-  const WordMeaning({required this.partOfSpeech, required this.definition, this.example});
+  const WordMeaning({
+    required this.partOfSpeech,
+    required this.definition,
+    this.example,
+    this.synonyms = const [],
+  });
 
-  Map<String, dynamic> toMap() =>
-      {'partOfSpeech': partOfSpeech, 'definition': definition, 'example': example};
+  Map<String, dynamic> toMap() => {
+        'partOfSpeech': partOfSpeech,
+        'definition': definition,
+        'example': example,
+        'synonyms': synonyms,
+      };
 
   factory WordMeaning.fromMap(Map<String, dynamic> m) => WordMeaning(
         partOfSpeech: m['partOfSpeech'] as String? ?? '',
         definition: m['definition'] as String? ?? '',
         example: m['example'] as String?,
+        synonyms: ((m['synonyms'] as List?) ?? [])
+            .map((e) => e.toString())
+            .toList(),
       );
 }

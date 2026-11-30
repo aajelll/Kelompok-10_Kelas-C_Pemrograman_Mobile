@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voca/core/providers/theme_provider.dart';
 import 'package:voca/core/theme/app_theme.dart';
 import 'package:voca/features/auth/providers/auth_provider.dart';
 import 'package:voca/features/notification/providers/reminder_provider.dart';
@@ -11,6 +13,7 @@ import 'package:voca/features/notification/services/reminder_store.dart';
 import 'package:voca/features/progress/providers/progress_provider.dart';
 import 'package:voca/features/progress/screens/progress_screen.dart';
 import 'package:voca/features/quiz/services/quiz_result_repository.dart';
+import 'package:voca/features/streak/providers/streak_provider.dart';
 import 'package:voca/features/vocabulary/providers/favorites_provider.dart';
 import 'package:voca/features/vocabulary/services/favorites_store.dart';
 import 'package:voca/shared/models/quiz_result.dart';
@@ -96,15 +99,21 @@ Future<void> _pump(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
+  SharedPreferences.setMockInitialValues({});
+
   final favoritesProvider = FavoritesProvider(storeFactory: (_) => favorites)
     ..updateUser('u1');
   final progressProvider = ProgressProvider(repositoryFactory: quizFactory)
     ..updateUser('u1');
   final reminderProvider =
       ReminderProvider(_FakeReminderScheduler(), _FakeReminderStore());
+  final streakProvider = StreakProvider();
+  final themeProvider = ThemeProvider();
   addTearDown(favoritesProvider.dispose);
   addTearDown(progressProvider.dispose);
   addTearDown(reminderProvider.dispose);
+  addTearDown(streakProvider.dispose);
+  addTearDown(themeProvider.dispose);
 
   await tester.pumpWidget(
     MultiProvider(
@@ -113,6 +122,8 @@ Future<void> _pump(
         ChangeNotifierProvider.value(value: favoritesProvider),
         ChangeNotifierProvider.value(value: progressProvider),
         ChangeNotifierProvider.value(value: reminderProvider),
+        ChangeNotifierProvider.value(value: streakProvider),
+        ChangeNotifierProvider.value(value: themeProvider),
       ],
       child: MaterialApp(theme: AppTheme.light, home: const ProgressScreen()),
     ),
@@ -132,8 +143,12 @@ void main() {
 
     expect(find.text('Budi'), findsOneWidget);
     expect(find.text('budi@contoh.com'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(2)); // favorit dan kuis selesai
+    expect(find.text('0'), findsNWidgets(3)); // favorit, kuis, dan streak
     expect(find.text('-'), findsOneWidget); // skor terakhir
+    expect(find.text('0 kuis diselesaikan'), findsOneWidget);
+
+    await tester.tap(find.text('Kuis Selesai'));
+    await tester.pumpAndSettle();
     expect(find.text('Belum ada kuis yang diselesaikan'), findsOneWidget);
   });
 
@@ -153,9 +168,12 @@ void main() {
     expect(find.text('3'), findsOneWidget); // kata favorit
     expect(find.text('2'), findsOneWidget); // kuis selesai
     expect(find.text('4/5'), findsOneWidget); // skor terakhir
-    expect(find.text('4 / 5'), findsOneWidget); // riwayat terbaru
-    expect(find.text('2 / 5'), findsOneWidget);
-    expect(find.text('80%'), findsOneWidget);
+
+    await tester.tap(find.text('Kuis Selesai'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 / 5 Benar'), findsOneWidget); // riwayat terbaru
+    expect(find.text('2 / 5 Benar'), findsOneWidget);
+    expect(find.text('80%'), findsAtLeastNWidgets(1));
     expect(find.text('40%'), findsOneWidget);
   });
 
@@ -175,6 +193,9 @@ void main() {
     expect(calls, 1);
 
     quiz.controller.addError(Exception('permission-denied'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kuis Selesai'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Gagal memuat riwayat'), findsOneWidget);

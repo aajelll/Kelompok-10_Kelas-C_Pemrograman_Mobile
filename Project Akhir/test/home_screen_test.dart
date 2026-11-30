@@ -1,16 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voca/core/constants/seed_words.dart';
 import 'package:voca/core/theme/app_theme.dart';
+import 'package:voca/features/auth/providers/auth_provider.dart';
+import 'package:voca/features/streak/providers/streak_provider.dart';
 import 'package:voca/features/vocabulary/providers/vocabulary_provider.dart';
 import 'package:voca/features/vocabulary/screens/home_screen.dart';
-import 'package:voca/features/vocabulary/screens/search_screen.dart';
 import 'package:voca/features/vocabulary/screens/word_detail_screen.dart';
 import 'package:voca/shared/models/result.dart';
 import 'package:voca/shared/models/vocabulary_entry.dart';
 import 'package:voca/shared/services/contracts.dart';
 import 'package:voca/features/vocabulary/providers/favorites_provider.dart';
+
+class _FakeAuth extends ChangeNotifier implements AuthProvider {
+  @override
+  String get displayName => 'Budi';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
+}
 
 class _FakeSource implements VocabularySource {
   _FakeSource(this._handler);
@@ -22,17 +33,22 @@ class _FakeSource implements VocabularySource {
       _handler(word);
 }
 
-Widget _app(VocabularySource source) => MultiProvider(
-      providers: [
-        // Tanggal dikunci agar kata hari ini selalu kSeedWords[0].
-        ChangeNotifierProvider(
-          create: (_) =>
-              VocabularyProvider(source, now: () => DateTime(2026, 1, 1)),
-        ),
-        ChangeNotifierProvider(create: (_) => FavoritesProvider()),
-      ],
-      child: MaterialApp(theme: AppTheme.light, home: const HomeScreen()),
-    );
+Widget _app(VocabularySource source) {
+  SharedPreferences.setMockInitialValues({});
+  return MultiProvider(
+    providers: [
+      // Tanggal dikunci agar kata hari ini selalu kSeedWords[0].
+      ChangeNotifierProvider(
+        create: (_) =>
+            VocabularyProvider(source, now: () => DateTime(2026, 1, 1)),
+      ),
+      ChangeNotifierProvider(create: (_) => FavoritesProvider()),
+      ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuth()),
+      ChangeNotifierProvider(create: (_) => StreakProvider()),
+    ],
+    child: MaterialApp(theme: AppTheme.light, home: const HomeScreen()),
+  );
+}
 
 VocabularyEntry _entry(String word, {String? phonetic, String? example}) =>
     VocabularyEntry(
@@ -64,7 +80,7 @@ void main() {
     expect(find.text(dailyWord), findsOneWidget);
     expect(find.text('/fon/'), findsOneWidget);
     expect(find.text('definisi $dailyWord'), findsOneWidget);
-    expect(find.text('"Contoh kalimat."'), findsOneWidget);
+    expect(find.text('Contoh kalimat.'), findsOneWidget);
   });
 
   testWidgets('fonetik dan contoh kosong tidak membuat error', (tester) async {
@@ -116,16 +132,14 @@ void main() {
     expect(find.byType(WordDetailScreen), findsOneWidget);
   });
 
-  testWidgets('Cari kata membuka halaman pencarian', (tester) async {
+  testWidgets('menampilkan tombol Mulai Kuis Sekarang', (tester) async {
     final source = _FakeSource(
       (w) => Success<VocabularyEntry>(_entry(w)),
     );
 
     await tester.pumpWidget(_app(source));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cari kata'));
-    await tester.pumpAndSettle();
 
-    expect(find.byType(SearchScreen), findsOneWidget);
+    expect(find.text('Mulai Kuis Sekarang'), findsOneWidget);
   });
 }

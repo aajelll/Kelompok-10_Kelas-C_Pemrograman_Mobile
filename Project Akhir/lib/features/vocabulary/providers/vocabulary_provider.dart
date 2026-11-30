@@ -8,54 +8,88 @@ import '../../../shared/services/contracts.dart';
 enum LoadStatus { idle, loading, success, error }
 
 /// Mengelola data kosakata untuk layar Beranda, Cari, dan Detail.
-/// Bergantung pada kontrak [VocabularySource], bukan pada API tertentu.
-///
-/// Catatan untuk layar: jangan panggil [loadDetail] / [loadDaily] langsung
-/// di initState tanpa penundaan (pakai addPostFrameCallback), karena Provider
-/// memanggil notifyListeners() secara langsung.
 class VocabularyProvider extends ChangeNotifier {
   VocabularyProvider(this._source, {DateTime Function()? now})
       : _now = now ?? DateTime.now;
 
   final VocabularySource _source;
   final DateTime Function() _now;
-
-  /// Kata yang sudah pernah diambil, supaya tidak memanggil API berulang.
   final Map<String, VocabularyEntry> _cache = {};
 
   // ===== Pencarian =====
   LoadStatus _searchStatus = LoadStatus.idle;
   VocabularyEntry? _searchResult;
+  List<VocabularyEntry> _searchResults = const [];
   String? _searchError;
   String _query = '';
   int _searchToken = 0;
 
   LoadStatus get searchStatus => _searchStatus;
   VocabularyEntry? get searchResult => _searchResult;
+  List<VocabularyEntry> get searchResults => _searchResults;
   String? get searchError => _searchError;
   String get query => _query;
 
+  /// Cari kata secara live (saat user mengetik huruf demi huruf).
+  /// Jika query 1 karakter → tampilkan semua kata dari seed yang diawali huruf itu.
+  /// Jika query lebih panjang → fetch dari API langsung.
   Future<void> search(String input) async {
-    final query = input.trim();
+    final query = input.trim().toLowerCase();
     if (query.isEmpty) {
       clearSearch();
       return;
     }
 
-    final token = ++_searchToken;
     _query = query;
+
+    // === Mode prefix: 1 huruf atau query cocok sebagai awalan dari seedWords ===
+    final prefixMatches = kSeedWords
+        .where((w) => w.toLowerCase().startsWith(query))
+        .toList()
+      ..sort();
+
+    if (prefixMatches.isNotEmpty && query.length <= 2) {
+      // Tampilkan hasil prefix dari seed list (cached)
+      _searchStatus = LoadStatus.loading;
+      _searchResult = null;
+      _searchResults = const [];
+      notifyListeners();
+
+      // Fetch semua yang match dari cache atau seed
+      final fetched = <VocabularyEntry>[];
+      for (final word in prefixMatches.take(10)) {
+        final cached = _cache[word];
+        if (cached != null) {
+          fetched.add(cached);
+        } else {
+          final res = await _fetch(word);
+          if (res is Success<VocabularyEntry>) fetched.add(res.data);
+        }
+      }
+      _searchResults = fetched;
+      _searchResult = fetched.isNotEmpty ? fetched.first : null;
+      _searchStatus = fetched.isNotEmpty ? LoadStatus.success : LoadStatus.error;
+      _searchError = fetched.isEmpty ? 'Tidak ada kata yang diawali "$query".' : null;
+      notifyListeners();
+      return;
+    }
+
+    // === Mode detail: fetch dari API ===
+    final token = ++_searchToken;
     _searchStatus = LoadStatus.loading;
     _searchResult = null;
+    _searchResults = const [];
     _searchError = null;
     notifyListeners();
 
     final result = await _fetch(query);
-    if (token != _searchToken) return; // ada pencarian yang lebih baru
+    if (token != _searchToken) return;
 
     switch (result) {
       case Success<VocabularyEntry>(:final data):
         _searchStatus = LoadStatus.success;
         _searchResult = data;
+        _searchResults = [data];
       case Failure<VocabularyEntry>(:final message):
         _searchStatus = LoadStatus.error;
         _searchError = message;
@@ -68,6 +102,7 @@ class VocabularyProvider extends ChangeNotifier {
     _query = '';
     _searchStatus = LoadStatus.idle;
     _searchResult = null;
+    _searchResults = const [];
     _searchError = null;
     notifyListeners();
   }
@@ -114,17 +149,16 @@ class VocabularyProvider extends ChangeNotifier {
   String? get dailyError => _dailyError;
   String get dailyWord => _dailyWord;
 
-  /// Kata hari ini dipilih dari [kSeedWords] berdasarkan tanggal,
-  /// jadi kata yang sama muncul sepanjang hari dan berganti besok.
-  /// Dipanggil lagi saat retry (setelah error).
-  Future<void> loadDaily() async {
-    if (_dailyStatus == LoadStatus.loading ||
-        _dailyStatus == LoadStatus.success) {
+  Future<void> loadDaily({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        (_dailyStatus == LoadStatus.loading ||
+            _dailyStatus == LoadStatus.success)) {
       return;
     }
 
-    _dailyWord = _pickDailyWord();
+    _dailyWord = forceRefresh ? _pickRandomWord() : _pickDailyWord();
     _dailyStatus = LoadStatus.loading;
+    _dailyEntry = null;
     _dailyError = null;
     notifyListeners();
 
@@ -141,12 +175,26 @@ class VocabularyProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Refresh ke kata acak lain (berbeda dari yang sekarang).
+  Future<void> refreshDaily() => loadDaily(forceRefresh: true);
+
   String _pickDailyWord() {
     final now = _now();
-    // UTC supaya selisih hari selalu tepat (tidak terpengaruh jam musim panas).
     final today = DateTime.utc(now.year, now.month, now.day);
     final dayNumber = today.difference(DateTime.utc(2026)).inDays;
     return kSeedWords[dayNumber % kSeedWords.length];
+  }
+
+  String _pickRandomWord() {
+    final now = _now();
+    // Gunakan millisecond sebagai seed acak sehingga selalu berbeda
+    final idx = (now.millisecondsSinceEpoch ~/ 1000) % kSeedWords.length;
+    // Pastikan berbeda dari yang sekarang
+    var word = kSeedWords[idx];
+    if (word == _dailyWord && kSeedWords.length > 1) {
+      word = kSeedWords[(idx + 1) % kSeedWords.length];
+    }
+    return word;
   }
 
   // ===== Umum =====

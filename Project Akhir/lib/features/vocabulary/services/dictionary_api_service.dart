@@ -8,18 +8,13 @@ import '../../../shared/models/result.dart';
 import '../../../shared/models/vocabulary_entry.dart';
 import '../../../shared/services/contracts.dart';
 
-/// Implementasi [VocabularySource] memakai Free Dictionary API.
-/// https://dictionaryapi.dev/
 class DictionaryApiService implements VocabularySource {
-  /// [client] bisa diisi saat testing; kalau kosong dipakai client asli.
   DictionaryApiService({http.Client? client})
       : _client = client ?? http.Client();
 
   static const _baseUrl = 'https://api.dictionaryapi.dev/api/v2/entries/en';
   static const _timeout = Duration(seconds: 10);
-
-  /// Batas definisi per jenis kata, supaya tampilan tidak terlalu panjang.
-  static const _maxDefinitionsPerMeaning = 2;
+  static const _maxDefinitionsPerMeaning = 3;
 
   final http.Client _client;
 
@@ -45,7 +40,6 @@ class DictionaryApiService implements VocabularySource {
         );
       }
 
-      // bodyBytes + utf8: simbol fonetik (IPA) aman terbaca.
       final json = jsonDecode(utf8.decode(response.bodyBytes));
       final entry = _parse(query, json);
       if (entry == null) {
@@ -73,8 +67,6 @@ class DictionaryApiService implements VocabularySource {
     }
   }
 
-  /// Mengubah JSON API menjadi [VocabularyEntry].
-  /// Mengembalikan null kalau tidak ada satu pun arti yang bisa dibaca.
   VocabularyEntry? _parse(String query, dynamic json) {
     if (json is! List || json.isEmpty) return null;
 
@@ -82,7 +74,6 @@ class DictionaryApiService implements VocabularySource {
     String? phonetic;
     final meanings = <WordMeaning>[];
 
-    // API bisa mengembalikan beberapa entri untuk satu kata; semuanya digabung.
     for (final item in json) {
       if (item is! Map<String, dynamic>) continue;
 
@@ -95,6 +86,14 @@ class DictionaryApiService implements VocabularySource {
       for (final m in rawMeanings) {
         if (m is! Map<String, dynamic>) continue;
         final partOfSpeech = _text(m['partOfSpeech']) ?? '';
+
+        // Sinonim dari level meaning
+        final synonyms = <String>[];
+        final rawSynonyms = m['synonyms'];
+        if (rawSynonyms is List) {
+          synonyms.addAll(rawSynonyms.whereType<String>().take(8));
+        }
+
         final definitions = m['definitions'];
         if (definitions is! List) continue;
 
@@ -102,10 +101,19 @@ class DictionaryApiService implements VocabularySource {
           if (d is! Map<String, dynamic>) continue;
           final definition = _text(d['definition']);
           if (definition == null) continue;
+
+          // Sinonim dari level definisi
+          final defSynonyms = <String>[];
+          final rawDefSyn = d['synonyms'];
+          if (rawDefSyn is List) {
+            defSynonyms.addAll(rawDefSyn.whereType<String>().take(5));
+          }
+
           meanings.add(WordMeaning(
             partOfSpeech: partOfSpeech,
             definition: definition,
-            example: _text(d['example']), // sering null
+            example: _text(d['example']),
+            synonyms: [...synonyms, ...defSynonyms],
           ));
         }
       }
@@ -119,7 +127,6 @@ class DictionaryApiService implements VocabularySource {
     );
   }
 
-  /// Phonetic bisa ada di field `phonetic` atau di dalam daftar `phonetics`.
   String? _readPhonetic(Map<String, dynamic> item) {
     final direct = _text(item['phonetic']);
     if (direct != null) return direct;
@@ -136,7 +143,6 @@ class DictionaryApiService implements VocabularySource {
     return null;
   }
 
-  /// String tidak kosong, atau null jika bukan string / kosong.
   String? _text(dynamic value) {
     if (value is! String) return null;
     final trimmed = value.trim();

@@ -7,8 +7,6 @@ import '../../../core/widgets/state_message.dart';
 import '../providers/quiz_provider.dart';
 import 'quiz_result_screen.dart';
 
-/// Layar kuis: memuat soal, menampilkan satu soal per layar, lalu
-/// menampilkan [QuizResultScreen] setelah soal terakhir dijawab.
 class QuizScreen extends StatefulWidget {
   const QuizScreen({super.key});
 
@@ -17,7 +15,6 @@ class QuizScreen extends StatefulWidget {
 }
 
 class _QuizScreenState extends State<QuizScreen> {
-  /// Supaya hasil kuis lama tidak sempat terlihat sebelum sesi baru dimulai.
   bool _started = false;
 
   @override
@@ -55,7 +52,12 @@ class _QuizScreenState extends State<QuizScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Kuis')),
+      appBar: AppBar(
+        title: const Text('Kuis Kosakata'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
       body: SafeArea(child: body),
     );
   }
@@ -66,13 +68,14 @@ class _LoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircularProgressIndicator(),
-          SizedBox(height: AppSpacing.md),
-          Text('Menyiapkan soal...'),
+          const CircularProgressIndicator(color: AppColors.primary),
+          const SizedBox(height: AppSpacing.md),
+          Text('Menyiapkan soal…',
+              style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );
@@ -81,7 +84,6 @@ class _LoadingView extends StatelessWidget {
 
 class _ErrorView extends StatelessWidget {
   const _ErrorView({required this.message, required this.onRetry});
-
   final String? message;
   final VoidCallback onRetry;
 
@@ -99,9 +101,10 @@ class _ErrorView extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: ElevatedButton(
+          child: ElevatedButton.icon(
             onPressed: onRetry,
-            child: const Text('Coba lagi'),
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Coba lagi'),
           ),
         ),
       ],
@@ -111,7 +114,6 @@ class _ErrorView extends StatelessWidget {
 
 class _QuestionView extends StatelessWidget {
   const _QuestionView({required this.quiz});
-
   final QuizProvider quiz;
 
   @override
@@ -128,29 +130,53 @@ class _QuestionView extends StatelessWidget {
 
     return Column(
       children: [
+        // ── Progress header ──
+        Container(
+          color: AppColors.primary,
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Soal $number dari $total',
+                      style: text.bodySmall
+                          ?.copyWith(color: Colors.white.withOpacity(0.85))),
+                  Text('${quiz.score} Benar',
+                      style: text.bodySmall?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.full),
+                child: LinearProgressIndicator(
+                  value: number / total,
+                  minHeight: 8,
+                  backgroundColor: Colors.white.withOpacity(0.3),
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Soal ──
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
-              Text('Soal $number dari $total', style: text.bodySmall),
-              const SizedBox(height: AppSpacing.xs),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: LinearProgressIndicator(
-                  value: number / total,
-                  minHeight: 8,
-                  backgroundColor: const Color(0xFFE2E8F0),
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
               AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Apa arti kata ini?', style: text.bodySmall),
+                    Text('Apa arti kata berikut?', style: text.bodySmall),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(question.word, style: text.headlineMedium),
+                    Text(question.word,
+                        style: text.headlineMedium?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800)),
                   ],
                 ),
               ),
@@ -165,29 +191,53 @@ class _QuestionView extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
               ],
               if (answered)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    isCorrect
-                        ? 'Benar!'
-                        : 'Kurang tepat. Jawaban yang benar ditandai hijau.',
-                    style: text.titleMedium?.copyWith(
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: isCorrect
+                        ? AppColors.success.withOpacity(0.1)
+                        : AppColors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(
                       color: isCorrect ? AppColors.success : AppColors.error,
                     ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isCorrect
+                            ? Icons.check_circle_rounded
+                            : Icons.cancel_rounded,
+                        color: isCorrect ? AppColors.success : AppColors.error,
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          isCorrect
+                              ? '🎉 Benar! Bagus sekali!'
+                              : '😅 Kurang tepat. Jawaban benar ditandai hijau.',
+                          style: text.bodyMedium?.copyWith(
+                            color: isCorrect ? AppColors.success : AppColors.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
           ),
         ),
+
+        // ── Tombol lanjut ──
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
           child: ElevatedButton(
-            onPressed: answered
-                ? () {
-                    quiz.next();
-                  }
-                : null,
-            child: Text(quiz.isLastQuestion ? 'Lihat hasil' : 'Lanjut'),
+            onPressed: answered ? () => quiz.next() : null,
+            child: Text(
+              quiz.isLastQuestion ? 'Lihat Hasil' : 'Lanjut →',
+            ),
           ),
         ),
       ],
@@ -220,9 +270,10 @@ class _OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    var border = const Color(0xFFE2E8F0);
-    var fill = AppColors.surface;
+    var border = isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0);
+    var fill = isDark ? AppColors.darkCard : AppColors.surface;
     var accent = AppColors.primary;
     IconData? icon;
     var borderWidth = 1.0;
@@ -231,13 +282,13 @@ class _OptionTile extends StatelessWidget {
       border = AppColors.success;
       fill = const Color(0xFFDCFCE7);
       accent = AppColors.success;
-      icon = Icons.check_circle;
+      icon = Icons.check_circle_rounded;
       borderWidth = 2;
     } else if (state == _OptionState.wrong) {
       border = AppColors.error;
       fill = const Color(0xFFFEE2E2);
       accent = AppColors.error;
-      icon = Icons.cancel;
+      icon = Icons.cancel_rounded;
       borderWidth = 2;
     } else if (state == _OptionState.dimmed) {
       accent = AppColors.textSecondary;
@@ -251,6 +302,7 @@ class _OptionTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.lg),
         onTap: onTap,
+        splashColor: AppColors.primary.withOpacity(0.1),
         child: Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
@@ -260,19 +312,35 @@ class _OptionTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(letter, style: text.titleMedium?.copyWith(color: accent)),
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(letter,
+                    style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13)),
+              ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: Text(
-                  label,
-                  style: text.bodyMedium?.copyWith(
-                    color: dimmed ? AppColors.textSecondary : null,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    label,
+                    style: text.bodyMedium?.copyWith(
+                      color: dimmed ? AppColors.textSecondary : null,
+                    ),
                   ),
                 ),
               ),
               if (icon != null) ...[
                 const SizedBox(width: AppSpacing.sm),
-                Icon(icon, color: accent),
+                Icon(icon, color: accent, size: 22),
               ],
             ],
           ),

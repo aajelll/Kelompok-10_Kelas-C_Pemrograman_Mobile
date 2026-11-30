@@ -6,11 +6,10 @@ import '../services/user_profile_store.dart';
 
 /// Status login pengguna. Sumber UID untuk seluruh fitur (Favorites, Kuis).
 class AuthProvider extends ChangeNotifier {
-    AuthProvider({FirebaseAuth? auth, UserProfileStore? profileStore})
+  AuthProvider({FirebaseAuth? auth, UserProfileStore? profileStore})
       : _auth = auth ?? FirebaseAuth.instance,
         _profileStore = profileStore ?? FirestoreUserProfileStore() {
     _user = _auth.currentUser;
-    // userChanges: ikut memancar saat login, logout, dan perubahan profil.
     _subscription = _auth.userChanges().listen((user) {
       _user = user;
       _initialized = true;
@@ -30,8 +29,6 @@ class AuthProvider extends ChangeNotifier {
   User? get user => _user;
   String? get uid => _user?.uid;
   bool get isLoggedIn => _user != null;
-
-  /// False sampai Firebase melaporkan status login pertama kali.
   bool get initialized => _initialized;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -44,13 +41,13 @@ class AuthProvider extends ChangeNotifier {
 
   String get email => _user?.email ?? '';
 
-    Future<bool> login(String email, String password) => _run(() async {
+  String? get photoUrl => _user?.photoURL;
+
+  Future<bool> login(String email, String password) => _run(() async {
         await _auth.signInWithEmailAndPassword(
           email: email.trim(),
           password: password,
         );
-        // Tidak di-await: saat offline, penulisan Firestore menunggu koneksi
-        // dan akan menahan layar login.
         unawaited(_syncProfile());
       });
 
@@ -66,9 +63,44 @@ class AuthProvider extends ChangeNotifier {
         unawaited(_syncProfile());
       });
 
+  /// Update nama tampilan pengguna.
+  Future<bool> updateDisplayName(String name) => _run(() async {
+        await _auth.currentUser?.updateDisplayName(name.trim());
+        await _auth.currentUser?.reload();
+        _user = _auth.currentUser;
+        unawaited(_syncProfile());
+      });
+
+  /// Update email pengguna (memerlukan re-autentikasi).
+  Future<bool> updateEmail(String newEmail, String currentPassword) =>
+      _run(() async {
+        final user = _auth.currentUser;
+        if (user == null || user.email == null) return;
+        // Re-autentikasi dulu
+        final cred = EmailAuthProvider.credential(
+          email: user.email!,
+          password: currentPassword,
+        );
+        await user.reauthenticateWithCredential(cred);
+        await user.verifyBeforeUpdateEmail(newEmail.trim());
+      });
+
+  /// Update password pengguna (memerlukan re-autentikasi).
+  Future<bool> updatePassword(String currentPassword, String newPassword) =>
+      _run(() async {
+        final user = _auth.currentUser;
+        if (user == null || user.email == null) return;
+        final cred = EmailAuthProvider.credential(
+          email: user.email!,
+          password: currentPassword,
+        );
+        await user.reauthenticateWithCredential(cred);
+        await user.updatePassword(newPassword);
+      });
+
   Future<void> logout() => _auth.signOut();
 
-    Future<void> _syncProfile() async {
+  Future<void> _syncProfile() async {
     final user = _auth.currentUser;
     if (user == null) return;
     try {
@@ -77,9 +109,7 @@ class AuthProvider extends ChangeNotifier {
         displayName: _nameOf(user),
         email: user.email ?? '',
       );
-    } catch (_) {
-      // Akan dicoba lagi pada login berikutnya.
-    }
+    } catch (_) {}
   }
 
   String _nameOf(User user) {
@@ -87,9 +117,7 @@ class AuthProvider extends ChangeNotifier {
     if (name != null && name.isNotEmpty) return name;
     return user.email?.split('@').first ?? '';
   }
-  
-  /// Menjalankan aksi auth: mengatur loading dan menerjemahkan error.
-  /// Mengembalikan true jika berhasil.
+
   Future<bool> _run(Future<void> Function() action) async {
     _isLoading = true;
     _errorMessage = null;
