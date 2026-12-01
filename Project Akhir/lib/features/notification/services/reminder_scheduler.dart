@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -19,10 +20,12 @@ class LocalReminderScheduler implements ReminderScheduler {
 
   static const int _notificationId = 1001;
   static const AndroidNotificationChannel channel = AndroidNotificationChannel(
-    'voca_reminder',
+    'voca_reminder_sound',
     'Pengingat belajar',
     description: 'Pengingat harian untuk belajar kosakata',
-    importance: Importance.high,
+    importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
   );
 
   final FlutterLocalNotificationsPlugin _plugin;
@@ -33,8 +36,10 @@ class LocalReminderScheduler implements ReminderScheduler {
     if (_initialized) return;
     _initialized = true;
     tz_data.initializeTimeZones();
-    final zone = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(zone.identifier));
+    try {
+      final zone = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(zone.identifier));
+    } catch (_) {}
     // PENTING: plugin TIDAK di-initialize di sini. FcmNotificationService.init
     // sudah melakukannya (beserta penanganan ketukan notifikasi); memanggil
     // initialize lagi akan menimpa penanganan ketukan itu.
@@ -48,32 +53,50 @@ class LocalReminderScheduler implements ReminderScheduler {
   Future<bool> requestPermission() async {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
-    return await android?.requestNotificationsPermission() ?? false;
+    final granted = await android?.requestNotificationsPermission() ?? false;
+    await android?.requestExactAlarmsPermission();
+    return granted;
   }
 
   @override
-  Future<void> schedule(int hour, int minute) {
-    return _plugin.zonedSchedule(
-      id: _notificationId,
-      title: 'Waktunya belajar kosakata',
-      body: 'Luangkan beberapa menit untuk latihan hari ini.',
-      scheduledDate: nextOccurrence(hour, minute),
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          channel.id,
-          channel.name,
-          channelDescription: channel.description,
-          importance: Importance.high,
-          priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-        ),
+  Future<void> schedule(int hour, int minute) async {
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        icon: '@mipmap/ic_launcher',
       ),
-      // Ketukan notifikasi membuka layar kuis (ditangani FcmNotificationService).
-      payload: kQuizTarget,
-      // Inexact: tidak butuh izin alarm tepat; bisa meleset beberapa menit.
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      matchDateTimeComponents: DateTimeComponents.time,
     );
+    final scheduledDate = nextOccurrence(hour, minute);
+    try {
+      await _plugin.zonedSchedule(
+        id: _notificationId,
+        title: 'Waktunya belajar kosakata',
+        body: 'Luangkan beberapa menit untuk latihan hari ini.',
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        // Ketukan notifikasi membuka layar kuis (ditangani FcmNotificationService).
+        payload: kQuizTarget,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    } on PlatformException {
+      await _plugin.zonedSchedule(
+        id: _notificationId,
+        title: 'Waktunya belajar kosakata',
+        body: 'Luangkan beberapa menit untuk latihan hari ini.',
+        scheduledDate: scheduledDate,
+        notificationDetails: details,
+        payload: kQuizTarget,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+      );
+    }
   }
 
   @override

@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
-import '../../../core/widgets/streak_flame_icon.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../notification/providers/reminder_provider.dart';
 import '../../streak/providers/streak_provider.dart';
 import '../../vocabulary/providers/favorites_provider.dart';
 import '../../vocabulary/providers/vocabulary_provider.dart' show LoadStatus;
 import '../providers/progress_provider.dart';
-import '../../../core/providers/theme_provider.dart';
 import 'quiz_history_screen.dart';
 import 'edit_profile_screen.dart';
 import 'favorites_progress_screen.dart';
@@ -25,7 +24,6 @@ class ProgressScreen extends StatelessWidget {
     final progress = context.watch<ProgressProvider>();
     final streak = context.watch<StreakProvider>();
     final reminder = context.watch<ReminderProvider>();
-    final themeProvider = context.watch<ThemeProvider>();
     final text = Theme.of(context).textTheme;
 
     final name = auth.displayName;
@@ -196,26 +194,6 @@ class ProgressScreen extends StatelessWidget {
 
                 // Pengingat
                 _ReminderCard(reminder: reminder),
-                const SizedBox(height: AppSpacing.sm),
-
-                // Dark Mode
-                _DarkModeCard(themeProvider: themeProvider),
-                const SizedBox(height: AppSpacing.sm),
-
-                // Streak detail
-                _MenuCard(
-                  icon: Icons.local_fire_department_rounded,
-                  iconColor: StreakFlameIcon.colorFor(streak.level,
-                      alive: streak.isAlive),
-                  leading: StreakFlameIcon(
-                    alive: streak.isAlive,
-                    level: streak.level,
-                    size: 28,
-                  ),
-                  title: 'Streak Belajar',
-                  subtitle: '${streak.count} hari beruntun • ${streak.level.label}',
-                  onTap: () => _showStreakSheet(context, streak),
-                ),
                 const SizedBox(height: AppSpacing.xl),
 
                 // Logout
@@ -271,18 +249,8 @@ class ProgressScreen extends StatelessWidget {
     }
     return (
       label: 'Beginner',
-      icon: Icons.directions_run_rounded,
+      icon: Icons.emoji_events_rounded,
       color: const Color(0xFFFFD700),
-    );
-  }
-
-  void _showStreakSheet(BuildContext context, StreakProvider streak) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius:
-              BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
-      builder: (_) => _StreakSheet(streak: streak),
     );
   }
 
@@ -481,20 +449,59 @@ class _TimePickerDialog extends StatefulWidget {
 }
 
 class _TimePickerDialogState extends State<_TimePickerDialog> {
-  late int _hour;
+  late int _hour12;
   late int _minute;
   late bool _isAm;
+  late final TextEditingController _hourCtrl;
+  late final TextEditingController _minuteCtrl;
 
   @override
   void initState() {
     super.initState();
-    _hour = widget.initialHour;
+    final h = widget.initialHour;
+    _isAm = h < 12;
+    _hour12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
     _minute = widget.initialMinute;
-    _isAm = _hour < 12;
+    _hourCtrl = TextEditingController(text: _hour12.toString().padLeft(2, '0'));
+    _minuteCtrl = TextEditingController(text: _minute.toString().padLeft(2, '0'));
   }
 
-  int get _hour12 => _hour == 0 ? 12 : (_hour > 12 ? _hour - 12 : _hour);
-  int get _hour24 => _isAm ? (_hour12 == 12 ? 0 : _hour12) : (_hour12 == 12 ? 12 : _hour12 + 12);
+  @override
+  void dispose() {
+    _hourCtrl.dispose();
+    _minuteCtrl.dispose();
+    super.dispose();
+  }
+
+  int get _hour24 =>
+      _isAm ? (_hour12 == 12 ? 0 : _hour12) : (_hour12 == 12 ? 12 : _hour12 + 12);
+
+  void _setHour12(int v) {
+    setState(() {
+      _hour12 = v;
+      _hourCtrl.text = v.toString().padLeft(2, '0');
+    });
+  }
+
+  void _setMinute(int v) {
+    setState(() {
+      _minute = v;
+      _minuteCtrl.text = v.toString().padLeft(2, '0');
+    });
+  }
+
+  void _syncFromText() {
+    final parsedHour = int.tryParse(_hourCtrl.text);
+    final parsedMinute = int.tryParse(_minuteCtrl.text);
+    setState(() {
+      if (parsedHour != null) {
+        _hour12 = parsedHour.clamp(1, 12);
+      }
+      if (parsedMinute != null) {
+        _minute = parsedMinute.clamp(0, 59);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -507,33 +514,40 @@ class _TimePickerDialogState extends State<_TimePickerDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Jam
+              // Jam (bisa diketik langsung atau pakai panah)
               _TimeSpinner(
                 value: _hour12,
                 min: 1,
                 max: 12,
-                onChanged: (v) => setState(() => _hour = v),
+                controller: _hourCtrl,
+                onChanged: _setHour12,
+                onTextChanged: _syncFromText,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                 child: Text(':', style: text.headlineMedium),
               ),
-              // Menit
+              // Menit (bisa diketik langsung atau pakai panah)
               _TimeSpinner(
                 value: _minute,
                 min: 0,
                 max: 59,
-                onChanged: (v) => setState(() => _minute = v),
-                padded: true,
+                controller: _minuteCtrl,
+                onChanged: _setMinute,
+                onTextChanged: _syncFromText,
               ),
               const SizedBox(width: AppSpacing.md),
               // AM/PM
               Column(
                 children: [
-                  _AmPmButton(label: 'AM', selected: _isAm,
+                  _AmPmButton(
+                      label: 'AM',
+                      selected: _isAm,
                       onTap: () => setState(() => _isAm = true)),
                   const SizedBox(height: AppSpacing.xs),
-                  _AmPmButton(label: 'PM', selected: !_isAm,
+                  _AmPmButton(
+                      label: 'PM',
+                      selected: !_isAm,
                       onTap: () => setState(() => _isAm = false)),
                 ],
               ),
@@ -553,6 +567,7 @@ class _TimePickerDialogState extends State<_TimePickerDialog> {
             child: const Text('Batal')),
         ElevatedButton(
           onPressed: () async {
+            _syncFromText();
             Navigator.pop(context);
             await widget.onConfirm(_hour24, _minute);
           },
@@ -568,14 +583,16 @@ class _TimeSpinner extends StatelessWidget {
     required this.value,
     required this.min,
     required this.max,
+    required this.controller,
     required this.onChanged,
-    this.padded = false,
+    required this.onTextChanged,
   });
   final int value;
   final int min;
   final int max;
+  final TextEditingController controller;
   final ValueChanged<int> onChanged;
-  final bool padded;
+  final VoidCallback onTextChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -586,12 +603,23 @@ class _TimeSpinner extends StatelessWidget {
           icon: const Icon(Icons.keyboard_arrow_up_rounded),
           onPressed: () => onChanged(value >= max ? min : value + 1),
         ),
-        Text(
-          padded
-              ? value.toString().padLeft(2, '0')
-              : value.toString(),
-          style: text.headlineMedium?.copyWith(
-              color: AppColors.primary, fontWeight: FontWeight.w700),
+        SizedBox(
+          width: 56,
+          child: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            maxLength: 2,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: text.headlineMedium?.copyWith(
+                color: AppColors.primary, fontWeight: FontWeight.w700),
+            decoration: const InputDecoration(
+              counterText: '',
+              contentPadding: EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              isDense: true,
+            ),
+            onChanged: (_) => onTextChanged(),
+          ),
         ),
         IconButton(
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
@@ -625,122 +653,6 @@ class _AmPmButton extends StatelessWidget {
               color: selected ? Colors.white : AppColors.primary,
               fontWeight: FontWeight.w700,
             )),
-      ),
-    );
-  }
-}
-
-// ── Dark Mode Card ───────────────────────────────────────────────────────────
-class _DarkModeCard extends StatelessWidget {
-  const _DarkModeCard({required this.themeProvider});
-  final ThemeProvider themeProvider;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    const iconColor = AppColors.primary;
-
-    return AppCard(
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(
-              themeProvider.isDark
-                  ? Icons.dark_mode_rounded
-                  : Icons.light_mode_rounded,
-              color: iconColor,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Mode Tampilan', style: text.titleSmall),
-                Text(
-                  themeProvider.isDark ? 'Mode Gelap' : 'Mode Terang',
-                  style: text.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: themeProvider.isDark,
-            onChanged: (_) => themeProvider.toggle(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Streak Sheet ─────────────────────────────────────────────────────────────
-class _StreakSheet extends StatelessWidget {
-  const _StreakSheet({required this.streak});
-  final StreakProvider streak;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final levels = StreakLevel.values;
-
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.border,
-              borderRadius: BorderRadius.circular(AppRadius.full),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          StreakFlameIcon(
-            alive: streak.isAlive,
-            level: streak.level,
-            size: 80,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Streak Belajar', style: text.titleLarge),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            streak.isAlive
-                ? '${streak.count} hari beruntun!'
-                : 'Streakmu sedang mati',
-            style: text.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Level Tersedia', style: text.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          ...levels.map((l) {
-            final isActive = l.index <= streak.level.index && streak.isAlive;
-            return ListTile(
-              leading: StreakFlameIcon(
-                alive: true,
-                level: l,
-                size: 32,
-              ),
-              title: Text(l.label),
-              subtitle: Text(l.description),
-              trailing: isActive
-                  ? const Icon(Icons.check_circle_rounded,
-                      color: AppColors.success)
-                  : null,
-            );
-          }),
-          const SizedBox(height: AppSpacing.md),
-        ],
       ),
     );
   }

@@ -56,6 +56,11 @@ class _QuizScreenState extends State<QuizScreen> {
         title: const Text('Kuis Kosakata'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        titleTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
         elevation: 0,
       ),
       body: SafeArea(child: body),
@@ -215,8 +220,8 @@ class _QuestionView extends StatelessWidget {
                       Expanded(
                         child: Text(
                           isCorrect
-                              ? '🎉 Benar! Bagus sekali!'
-                              : '😅 Kurang tepat. Jawaban benar ditandai hijau.',
+                              ? 'Pilihan Tepat! Bagus sekali!'
+                              : 'Pilihan Kurang tepat. Jawaban benar ditandai hijau.',
                           style: text.bodyMedium?.copyWith(
                             color: isCorrect ? AppColors.success : AppColors.error,
                             fontWeight: FontWeight.w600,

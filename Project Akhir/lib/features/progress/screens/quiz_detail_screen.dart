@@ -13,10 +13,10 @@ class QuizDetailScreen extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final pct = result.percent;
     final headline = pct >= 80
-        ? '🎉 Luar Biasa!'
+        ? 'Luar Biasa!'
         : pct >= 50
-            ? '👍 Bagus Sekali!'
-            : '💪 Terus Berlatih!';
+            ? 'Bagus Sekali!'
+            : 'Terus Berlatih!';
     final color = pct >= 80
         ? AppColors.success
         : pct >= 50

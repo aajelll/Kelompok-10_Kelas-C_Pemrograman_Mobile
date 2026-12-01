@@ -45,21 +45,13 @@ class VocaApp extends StatelessWidget {
             create: (_) => FavoritesProvider(),
             update: (_, auth, favorites) => favorites!..updateUser(auth.uid),
           ),
-          ChangeNotifierProxyProvider2<AuthProvider, StreakProvider,
-              QuizProvider>(
-            create: (_) => QuizProvider(
+          ChangeNotifierProxyProvider<AuthProvider, QuizProvider>(
+            create: (context) => QuizProvider(
               DictionaryApiService(),
               storeFactory: FirestoreQuizResultRepository.new,
+              onQuizFinished: context.read<StreakProvider>().onQuizCompleted,
             ),
-            update: (_, auth, streak, quiz) {
-              quiz!..updateUser(auth.uid);
-              // Inject streak callback
-              return QuizProvider(
-                DictionaryApiService(),
-                storeFactory: FirestoreQuizResultRepository.new,
-                onQuizFinished: streak.onQuizCompleted,
-              )..updateUser(auth.uid);
-            },
+            update: (_, auth, quiz) => quiz!..updateUser(auth.uid),
           ),
           ChangeNotifierProxyProvider<AuthProvider, ProgressProvider>(
             create: (_) => ProgressProvider(),

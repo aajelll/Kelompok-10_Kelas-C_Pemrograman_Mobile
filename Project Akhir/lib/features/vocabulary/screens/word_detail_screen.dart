@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/state_message.dart';
+import '../../../shared/models/result.dart';
 import '../../../shared/models/vocabulary_entry.dart';
 import '../providers/vocabulary_provider.dart';
 import '../widgets/favorite_button.dart';
@@ -17,21 +18,38 @@ class WordDetailScreen extends StatefulWidget {
 }
 
 class _WordDetailScreenState extends State<WordDetailScreen> {
-  bool _started = false;
+  LoadStatus _status = LoadStatus.loading;
+  VocabularyEntry? _entry;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _started = true;
-      context.read<VocabularyProvider>().loadDetail(widget.word);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() {
+      _status = LoadStatus.loading;
+      _error = null;
+    });
+    final res = await context.read<VocabularyProvider>().fetchDetail(widget.word);
+    if (!mounted) return;
+    setState(() {
+      switch (res) {
+        case Success<VocabularyEntry>(:final data):
+          _status = LoadStatus.success;
+          _entry = data;
+        case Failure<VocabularyEntry>(:final message):
+          _status = LoadStatus.error;
+          _error = message;
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final vocab = context.watch<VocabularyProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -53,22 +71,22 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
           ),
-          SliverToBoxAdapter(child: _buildBody(vocab, isDark)),
+          SliverToBoxAdapter(child: _buildBody(isDark)),
         ],
       ),
     );
   }
 
-  Widget _buildBody(VocabularyProvider vocab, bool isDark) {
-    if (!_started || vocab.detailStatus == LoadStatus.loading) {
+  Widget _buildBody(bool isDark) {
+    if (_status == LoadStatus.loading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.xl),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    final entry = vocab.detailEntry;
-    if (vocab.detailStatus == LoadStatus.error || entry == null) {
+    final entry = _entry;
+    if (_status == LoadStatus.error || entry == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -78,10 +96,10 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
               StateMessage(
                 icon: Icons.error_outline,
                 color: AppColors.error,
-                title: vocab.detailError ?? 'Terjadi kesalahan.',
+                title: _error ?? 'Terjadi kesalahan.',
               ),
               OutlinedButton.icon(
-                onPressed: () => vocab.loadDetail(widget.word),
+                onPressed: _load,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Coba lagi'),
               ),
@@ -169,7 +187,7 @@ class _DetailContent extends StatelessWidget {
           // ── Contoh Kalimat (maks 3) ──
           if (examples.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('💬  Contoh Kalimat', style: text.titleMedium),
+            Text('Contoh Kalimat', style: text.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             ...examples.take(3).toList().asMap().entries.map((e) =>
                 _ExampleTile(index: e.key + 1, text: e.value, isDark: isDark)),
@@ -178,7 +196,7 @@ class _DetailContent extends StatelessWidget {
           // ── Sinonim ──
           if (synonyms.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('🔗  Sinonim', style: text.titleMedium),
+            Text('Sinonim', style: text.titleMedium),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,

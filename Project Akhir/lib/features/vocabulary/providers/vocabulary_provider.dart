@@ -138,6 +138,8 @@ class VocabularyProvider extends ChangeNotifier {
   VocabularyEntry? get detailEntry => _detailEntry;
   String? get detailError => _detailError;
 
+  Future<Result<VocabularyEntry>> fetchDetail(String word) => _fetch(word);
+
   Future<void> loadDetail(String word) async {
     final token = ++_detailToken;
     _detailStatus = LoadStatus.loading;

@@ -29,7 +29,8 @@ class QuizResult {
         'answers': answers,
         'questions': questions,
         'correctIndices': correctIndices,
-        'options': options.map((o) => o).toList(),
+        // Firestore tidak mendukung nested array (List<List>), jadi dibungkus Map.
+        'options': options.map((o) => {'choices': o}).toList(),
       };
 
   factory QuizResult.fromMap(Map<String, dynamic> m) {
@@ -37,22 +38,25 @@ class QuizResult {
       if (raw is! List) return const [];
       return raw.map<List<String>>((o) {
         if (o is List) return o.map((e) => e.toString()).toList();
+        if (o is Map && o['choices'] is List) {
+          return (o['choices'] as List).map((e) => e.toString()).toList();
+        }
         return const [];
       }).toList();
     }
 
     return QuizResult(
-      score: m['score'] as int,
-      totalQuestions: m['totalQuestions'] as int,
+      score: (m['score'] as num).toInt(),
+      totalQuestions: (m['totalQuestions'] as num).toInt(),
       completedAt: (m['completedAt'] as Timestamp).toDate(),
       answers: ((m['answers'] as List?) ?? [])
-          .map((e) => e as int?)
+          .map((e) => (e as num?)?.toInt())
           .toList(),
       questions: ((m['questions'] as List?) ?? [])
           .map((e) => e.toString())
           .toList(),
       correctIndices: ((m['correctIndices'] as List?) ?? [])
-          .map((e) => e as int)
+          .map((e) => (e as num).toInt())
           .toList(),
       options: parseOptions(m['options']),
     );

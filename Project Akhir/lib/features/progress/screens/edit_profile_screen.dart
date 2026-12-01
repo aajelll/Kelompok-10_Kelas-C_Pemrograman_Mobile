@@ -176,6 +176,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         title: const Text('Edit Profil'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        titleTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       body: SingleChildScrollView(
         child: Column(
